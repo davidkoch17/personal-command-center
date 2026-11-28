@@ -68,8 +68,11 @@ export function ProjectOverviewCardView({ card }: { card: ProjectOverviewCard })
         <p className="text-sm text-text-label">no next action set</p>
       )}
       <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1.5 font-mono text-xs text-text-secondary">
-        <span>
-          {card.open_count} open · {card.waiting_count} waiting
+        <span title="to-dos in todos.json">
+          {card.todo_open ?? 0} open · {card.todo_session ?? 0} this weekend
+        </span>
+        <span title="checkboxes in _overview.md" className="text-text-label">
+          {card.open_count} items · {card.waiting_count} waiting
         </span>
         <span>last {ddmm(card.last_touch)}</span>
         {!card.exists && <span className="text-warning">no _overview.md</span>}

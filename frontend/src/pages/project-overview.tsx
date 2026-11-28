@@ -10,6 +10,7 @@ import { TaskCheck } from "@/components/ui/task-check"
 import { InlineMd, WikilinkProvider } from "@/components/ui/inline-markdown"
 import { ChatMarkdown } from "@/components/chat/chat-markdown"
 import { AttentionBadges, OverviewStatusTag } from "@/components/projects/overview-bits"
+import { ProjectTodos } from "@/components/todos/project-todos"
 import {
   ddmm,
   obsidianUrl,
@@ -134,6 +135,9 @@ function OverviewBody({ id, ov }: { id: string; ov: Overview }) {
           <EmptyState message="no status yet" />
         )}
       </Panel>
+
+      {/* To-dos from todos.json (source of truth); the ✅ list below stays the narrative overview */}
+      <ProjectTodos folder={ov.folder} />
 
       {/* Open items */}
       <OpenItems id={id} items={ov.open} />

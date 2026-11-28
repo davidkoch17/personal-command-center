@@ -5,6 +5,7 @@
       "name": "dev-backend",
       "runtimeExecutable": "python",
       "runtimeArgs": ["-m", "uvicorn", "backend.main:app", "--port", "8001"],
+      "env": { "TODOS_FILE": "C:/Users/david/AppData/Local/Temp/todo_scratch/todos.json", "NTFY_TOPIC": "" },
       "port": 8001
     },
     {

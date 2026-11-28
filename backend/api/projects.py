@@ -22,12 +22,14 @@ from backend.models.schemas import (
     BriefingCard,
 )
 from core import vault, markdown
-from core.config import PROJECT_INDEX_FILE, VAULT_PATH
+from core.config import PROJECT_INDEX_FILE, VAULT_PATH, get_logger
 from modules.agents import background
 from modules.captures import db as captures_db
 from modules.projects import agents, overview, workspace
+from modules.todos import store as todo_store
 
 router = APIRouter()
+logger = get_logger(__name__)
 
 _FLOW_RE = re.compile(r"\*\*Type:\*\*\s*Flow\s*([AB])", re.IGNORECASE)
 
@@ -128,8 +130,22 @@ class OverviewUpdateRequest(BaseModel):
 
 @router.get("")
 def list_project_overviews() -> list[dict]:
-    """Project cards from every ``_overview.md`` (review due → active → waiting → paused)."""
-    return overview.list_projects()
+    """Project cards from every ``_overview.md`` (review due → active → waiting → paused).
+
+    Each card also carries ``todo_open`` / ``todo_session``: not-done tasks in
+    ``todos.json`` with this project, and how many of them are in the session.
+    """
+    cards = overview.list_projects()
+    try:
+        counts = todo_store.counts_by_project()
+    except Exception:  # a broken todos.json must not take down the projects grid
+        logger.warning("could not count to-dos per project", exc_info=True)
+        counts = {}
+    for card in cards:
+        c = counts.get(card["folder"], {})
+        card["todo_open"] = c.get("open", 0)
+        card["todo_session"] = c.get("session", 0)
+    return cards
 
 
 @router.get("/legacy")

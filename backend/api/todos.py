@@ -30,6 +30,16 @@ class TodoFields(BaseModel):
     notes: Optional[str] = None
     subtasks: Optional[list[SubtaskIn]] = None
     session: Optional[bool] = None  # on the "working session" list
+    project: Optional[str] = None  # project folder name, e.g. "9 - K&E Mobility"
+    order: Optional[int] = None  # sort position (steps of 10)
+
+
+class ReorderItem(BaseModel):
+    """One task's new position; ``priority`` / ``project`` set when it moved block."""
+    id: str
+    order: int
+    priority: Optional[int] = None
+    project: Optional[str] = None
 
 
 class TodoBatch(BaseModel):
@@ -55,25 +65,41 @@ def _run(fn, *args):
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=f"task not found: {exc.args[0]}") from exc
     except store.TodoError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except OSError as exc:  # file locked / read-only / OneDrive busy
+        logger.warning("todos.json write failed: %s", exc)
+        raise HTTPException(status_code=503, detail=f"could not write todos.json: {exc}") from exc
 
 
 @router.get("")
-def get_todos() -> dict:
-    """Full document (fresh from disk) plus the file path for the UI footer."""
+def get_todos(
+    session: Optional[bool] = None,
+    project: Optional[str] = None,
+    include_done: bool = True,
+) -> dict:
+    """The document (fresh from disk) plus the lists the UI needs.
+
+    Tasks come with display defaults (``project`` / ``order`` filled in when
+    missing, ``project_missing: true`` flags it) and can be filtered by
+    ``session``, ``project`` (folder name or id) and ``include_done``.
+    """
     doc = _run(store.load)
+    tasks = _run(store.query, session, project, include_done)
     return {
         **doc,
+        "tasks": tasks,
         "path": str(TODOS_FILE),
         "statuses": list(store.STATUSES),
         "areas": list(store.AREAS),
+        "projects": store.project_folders(),
+        "default_project": store.DEFAULT_PROJECT,
     }
 
 
 @router.post("")
 def create_todo(body: TodoFields) -> dict:
     if not body.title:
-        raise HTTPException(status_code=422, detail="title is required")
+        raise HTTPException(status_code=400, detail="title is required")
     return _run(store.create_task, _fields(body))
 
 
@@ -82,6 +108,13 @@ def create_todos(body: TodoBatch) -> dict:
     """Create several tasks in one write (all-or-nothing)."""
     items = [t.model_dump(exclude_unset=True) for t in body.tasks]
     return {"created": _run(store.create_tasks, items)}
+
+
+@router.post("/reorder")
+def reorder_todos(body: list[ReorderItem]) -> dict:
+    """Apply one drag-and-drop: new ``order`` values (+ group field) in one write."""
+    items = [i.model_dump(exclude_none=True) for i in body]
+    return {"updated": _run(store.reorder, items)}
 
 
 @router.post("/import-image")

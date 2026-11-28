@@ -35,19 +35,28 @@ Local Streamlit dashboard for David. Reads his Obsidian vault from OneDrive; ren
 
 ### 2. Schema (version 1)
 - Datei: `{ "version": 1, "updated": "YYYY-MM-DD", "tasks": [...] }`
-- Task: `id` (slug), `title`, `area`, `priority` (1–3), `status` (`open` | `in_progress` | `waiting` | `done`), `due` (`YYYY-MM-DD` oder `null`), `notes`, `subtasks[ {title, done, priority?} ]`.
-- Areas aktuell: Banking, Wohnung, Versicherung, Rechnungen, Business, Career, Investing, Other.
-- Der Store erzwingt beides: `priority` (Task + Subtask) nur 1–3, `area` nur aus `AREAS` in `modules/todos/store.py` (neue Tasks ohne Area → `Other`). Neue Area = dort ergänzen; die UI-Auswahl kommt per API mit. Geprüft wird nur das gerade geänderte Feld, damit Altbestand einen Status-Toggle nie blockiert.
-- Optional: `session: true` = Task steht auf der "Working session"-Liste (oben im To-dos-Tab; Quick-Add legt Tasks direkt dort an). Fehlt das Feld, ist der Task nicht in der Session.
+- Task: `id` (slug, nie ändern), `title`, `project`, `area`, `priority` (1–3), `order`, `status` (`open` | `in_progress` | `waiting` | `done`), `due` (`YYYY-MM-DD` oder `null`), `notes` (mehrzeilig), `session`, `subtasks[ {title, done, priority?} ]`.
+- `project` = exakter Projektordnername aus `1 - Projects` (Muster `^\d+ - `), z. B. `"5 - Personal Admin"`, `"9 - K&E Mobility"`. Gültige Werte liefert `GET /api/todos` als `projects` (neue Ordner erscheinen automatisch). Fehlt `project`, zeigt das Dashboard den Task unter `5 - Personal Admin` mit Hinweis "no project" (geschrieben wird dabei nichts).
+- `area` = feinerer Tag innerhalb des Projekts. Areas aktuell: Banking, Wohnung, Versicherung, Rechnungen, Business, Career, Investing, Reading, Other.
+- `order` = Integer-Sortierposition, kleiner zuerst, Schritte von 10. Sortiert wird innerhalb eines Blocks (Priorität bzw. Projekt) erst nach der anderen Dimension, dann nach `order`. Neue Tasks bekommen max(order) + 10. Fehlt `order`, kommt der Task ans Ende (Dateireihenfolge).
+- `session: true` = Task steht in der "Working session" (dieses Wochenende). Fehlt das Feld oder `false`, ist er nicht drin. Entfernen setzt ein vorhandenes Feld auf `false`, legt aber nie eins neu an.
+- Der Store erzwingt: `priority` (Task + Subtask) nur 1–3, `area` nur aus `AREAS` in `modules/todos/store.py` (neue Tasks ohne Area → `Other`), `project` nur existierende Projektordner (die API antwortet sonst mit 400 und klarer Meldung). Neue Area = dort ergänzen; die UI-Auswahl kommt per API mit. Geprüft wird nur das gerade geänderte Feld, damit Altbestand einen Status-Toggle nie blockiert.
 - Unbekannte Felder (auf Datei-, Task- und Subtask-Ebene) nie löschen.
+
+### 2a. Dashboard-Ansichten
+- `/todos`: "working session" (alle `session: true`) und "all to-dos" (alles Offene), jeweils "by priority" (Blöcke P1–P3, darin nach Projekt) oder "by project" (Blöcke in Ordnerreihenfolge, darin nach Priorität). Wahl wird im Browser gemerkt.
+- `/projects/<Nr>`: Abschnitt "to-dos" direkt unter Status mit allen Tasks `project == Ordner` (gleiche Karte, gleiches Drag & Drop, gleicher Query-Key → sofort synchron). Neue Tasks dort bekommen das Projekt automatisch. Projektkarten zeigen "x open · y this weekend".
+- Drag & Drop (`@dnd-kit`, Maus/Touch über den Griff/Tastatur): innerhalb eines Blocks ändert sich `order`, in einen anderen Block zusätzlich `priority` bzw. `project`. Ein Drop = ein `POST /api/todos/reorder` mit `[{id, order, priority?, project?}]`; nur der Zielblock wird in 10er-Schritten neu nummeriert, und es werden nur Tasks gesendet, deren Werte sich ändern.
+- Die `## ✅`-Checkboxen in `_overview.md` bleiben die erzählende Übersicht und werden nicht mit `todos.json` synchronisiert. Quelle der Wahrheit für To-dos ist `todos.json`.
 
 ### 2b. Erinnerungen und Screenshot-Import
 - Fällige To-dos: jeden Abend 18:00 ein Push aufs iPhone via ntfy (`modules/todos/reminders.py`, Lifespan-Loop, holt verpasste Läufe beim nächsten Start nach). Inhalt: überfällig / heute / morgen / nächste 7 Tage, nur Titel + Datum. Konfig: `NTFY_TOPIC` (+ optional `NTFY_SERVER`) in `.env`; Status + Testknopf unter Settings → to-do reminders.
 - Screenshot einfügen (Strg+V im To-dos-Tab, oder "from screenshot"): Claude liest das Bild (`modules/todos/screenshot.py`, `claude -p` mit Read-Tool) und schlägt Tasks vor; erst nach Bestätigung schreibt `store.create_tasks` alles in einem Schritt.
 
 ### 3. Schreibregeln (gelten für jede Änderung, auch manuell)
-- Immer über `modules/todos/store.py` schreiben (`create_task`, `update_task`, `set_subtask_done`, `delete_task`): Datei frisch lesen → gezielt ändern → Backup `todos.backup.json` → `updated` setzen → atomar schreiben.
-- Nie aus einer In-Memory-Kopie überschreiben — Chat-Claude kann parallel ändern.
+- Immer über `modules/todos/store.py` schreiben (`create_task`, `update_task`, `set_subtask_done`, `reorder`, `delete_task`): Datei frisch lesen → nur die Felder der betroffenen Tasks ändern → Backup `todos.backup.json` → `updated` setzen → atomar schreiben (temp + replace).
+- Nie aus einer In-Memory-Kopie überschreiben — Chat-Claude kann parallel ändern. Hat sich die Datei zwischen Lesen und Schreiben geändert, liest der Store neu und wendet die Änderung erneut an (bis zu 3 Versuche).
+- Der Store schreibt im Stil der Datei (Einrückung, Zeilenenden, abschließender Zeilenumbruch), damit ein Diff nur die geänderten Zeilen zeigt. Chat-Claude bitte ebenfalls mit 2 Leerzeichen Einrückung und `ensure_ascii=False` schreiben.
 - Keine Kartennummern, Passwörter oder Freischaltcodes in die Datei. IBANs von Zahlungsempfängern sind erlaubt (der Store blockt Luhn-gültige Kartennummern, IBANs nicht).
 - Nie mit dem Edit/Write-Tool an `todos.json` (siehe Vault I/O rules).
 

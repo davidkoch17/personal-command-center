@@ -9,12 +9,12 @@ export function daysUntil(iso: string): number {
   return Math.round((target.getTime() - today.getTime()) / 86_400_000)
 }
 
-/** Due-date pill: overdue = danger (wine), ≤ 7 days = warning (camel). */
-export function DueTag({ due, done }: { due: string | null; done: boolean }) {
+/** Due-date pill: overdue = danger (wine), ≤ `soonDays` (default 7) = warning (camel). */
+export function DueTag({ due, done, soonDays = 7 }: { due: string | null; done: boolean; soonDays?: number }) {
   if (!due) return null
   const days = daysUntil(due)
   const rel = days === 0 ? "today" : days < 0 ? `${-days}d overdue` : `in ${days}d`
-  const variant = done ? "muted" : days < 0 ? "danger" : days <= 7 ? "warning" : "muted"
+  const variant = done ? "muted" : days < 0 ? "danger" : days <= soonDays ? "warning" : "muted"
   return (
     <Tag variant={variant} className="font-mono normal-case tracking-normal">
       {rel} · {due}

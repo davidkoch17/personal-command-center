@@ -31,6 +31,9 @@ export interface ProjectOverviewCard {
   stale: boolean
   review_due: boolean
   exists: boolean
+  /** Not-done tasks in todos.json with this project / how many are in the working session. */
+  todo_open: number
+  todo_session: number
 }
 
 export interface OpenItem {

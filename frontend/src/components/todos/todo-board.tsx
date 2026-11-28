@@ -1,0 +1,360 @@
+import { Fragment, forwardRef, useMemo, useState, type HTMLAttributes, type ReactNode } from "react"
+import { Link } from "react-router-dom"
+import { GripVertical } from "lucide-react"
+import {
+  DndContext,
+  DragOverlay,
+  KeyboardSensor,
+  MouseSensor,
+  TouchSensor,
+  closestCorners,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragOverEvent,
+  type DragStartEvent,
+  type UniqueIdentifier,
+} from "@dnd-kit/core"
+import {
+  SortableContext,
+  arrayMove,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable"
+import { CSS } from "@dnd-kit/utilities"
+import { StatusDot, type StatusColor } from "@/components/ui/status-dot"
+import { EmptyState } from "@/components/ui/empty-state"
+import { TodoCard } from "@/components/todos/todo-card"
+import {
+  ORDER_STEP,
+  blockComparator,
+  buildBlocks,
+  prio,
+  projectId,
+  secondaryLabel,
+  secondaryOf,
+  type Block,
+  type GroupMode,
+} from "@/components/todos/todo-meta"
+import { useReorderTodos, type ReorderItem, type Todo } from "@/hooks/useTodos"
+import { cn } from "@/lib/utils"
+
+type Containers = Record<string, string[]>
+
+interface TodoBoardProps {
+  /** Open tasks to arrange (done ones go in `done`). */
+  tasks: Todo[]
+  mode: GroupMode
+  projects: string[]
+  areas: string[]
+  onEdit?: (t: Todo) => void
+  /** Done tasks, shown greyed at the bottom (not draggable). */
+  done?: Todo[]
+  /** Show the small project / priority subheadings inside a block. */
+  subheadings?: boolean
+  /** Hide blocks with no tasks (except while dragging, so they can be drop targets). */
+  hideEmpty?: boolean
+}
+
+/**
+ * Grouped, drag-and-drop to-do board. Blocks are priorities (P1–P3) or projects;
+ * inside a block tasks sort by the other dimension, then `order`.
+ *
+ * Dragging inside a block changes `order`; dragging into another block also
+ * changes the block's field (`priority` or `project`). Only the target block is
+ * renumbered (steps of 10) and only tasks whose values actually change are sent
+ * to `POST /api/todos/reorder`, in one write. Mouse, touch (via the grip, after
+ * a short press) and keyboard (focus the grip, Space, arrows, Space) all work.
+ */
+export function TodoBoard({
+  tasks,
+  mode,
+  projects,
+  areas,
+  onEdit,
+  done = [],
+  subheadings = true,
+  hideEmpty = false,
+}: TodoBoardProps) {
+  const reorder = useReorderTodos()
+  const blocks = useMemo(() => buildBlocks(tasks, mode, projects), [tasks, mode, projects])
+  const byId = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks])
+  const base = useMemo<Containers>(
+    () => Object.fromEntries(blocks.map((b) => [b.id, b.tasks.map((t) => t.id)])),
+    [blocks],
+  )
+  const [dragItems, setDragItems] = useState<Containers | null>(null)
+  const [activeId, setActiveId] = useState<string | null>(null)
+  const current = dragItems ?? base
+
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  )
+
+  function containerOf(id: UniqueIdentifier, items: Containers): string | undefined {
+    const key = String(id)
+    if (key in items) return key
+    return Object.keys(items).find((k) => items[k].includes(key))
+  }
+
+  function onDragStart(e: DragStartEvent) {
+    setActiveId(String(e.active.id))
+    setDragItems(base)
+  }
+
+  // Moving across blocks happens live so the card shows where it will land.
+  function onDragOver({ active, over }: DragOverEvent) {
+    if (!over) return
+    setDragItems((items) => {
+      if (!items) return items
+      const from = containerOf(active.id, items)
+      const to = containerOf(over.id, items)
+      if (!from || !to || from === to) return items
+      const id = String(active.id)
+      const target = items[to].filter((x) => x !== id)
+      const overIndex = target.indexOf(String(over.id))
+      const insertAt = overIndex === -1 ? target.length : overIndex
+      target.splice(insertAt, 0, id)
+      return { ...items, [from]: items[from].filter((x) => x !== id), [to]: target }
+    })
+  }
+
+  function cancel() {
+    setActiveId(null)
+    setDragItems(null)
+  }
+
+  function onDragEnd({ active, over }: DragEndEvent) {
+    const items = dragItems
+    const id = String(active.id)
+    const task = byId.get(id)
+    if (!items || !over || !task) return cancel()
+    const to = containerOf(over.id, items)
+    if (!to) return cancel()
+    let list = items[to]
+    const oldIndex = list.indexOf(id)
+    const overIndex = list.indexOf(String(over.id))
+    if (oldIndex !== -1 && overIndex !== -1 && oldIndex !== overIndex) list = arrayMove(list, oldIndex, overIndex)
+
+    const block = blocks.find((b) => b.id === to)
+    if (!block) return cancel()
+    const moved = block.id !== containerOf(id, base)
+    const groupField: Partial<ReorderItem> = !moved
+      ? {}
+      : mode === "priority"
+        ? { priority: Number(block.value) }
+        : { project: String(block.value) }
+
+    // Keep the subheading groups intact: a stable sort by the secondary value
+    // keeps the dropped position *within* the task's own subgroup.
+    const sec = (t: Todo) => secondaryOf(t, mode)
+    const cmpSecondary = blockComparator(mode, projects)
+    const ordered = list
+      .map((x, i) => ({ t: byId.get(x)!, i }))
+      .filter((x) => x.t)
+      .sort((a, b) => {
+        const sa = sec(a.t)
+        const sb = sec(b.t)
+        if (sa === sb) return a.i - b.i
+        return cmpSecondary({ ...a.t, order: 0, title: "" }, { ...b.t, order: 0, title: "" })
+      })
+      .map((x) => x.t)
+
+    const payload: ReorderItem[] = []
+    ordered.forEach((t, i) => {
+      const order = (i + 1) * ORDER_STEP
+      if (t.id === id) payload.push({ id, order, ...groupField })
+      else if (t.order !== order) payload.push({ id: t.id, order })
+    })
+    // Same place, same block → nothing to save.
+    const self = payload.find((p) => p.id === id)
+    const noop = payload.length === 1 && self && !moved && self.order === task.order
+    setActiveId(null)
+    setDragItems(null)
+    if (!noop) reorder(payload)
+  }
+
+  const activeTask = activeId ? byId.get(activeId) : undefined
+  const visibleBlocks = blocks.filter((b) => !hideEmpty || activeId || current[b.id]?.length)
+
+  return (
+    <div className="space-y-4">
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCorners}
+        onDragStart={onDragStart}
+        onDragOver={onDragOver}
+        onDragEnd={onDragEnd}
+        onDragCancel={cancel}
+        accessibility={{
+          screenReaderInstructions: {
+            draggable: "To pick up a to-do, press space. Use the arrow keys to move it, space to drop, escape to cancel.",
+          },
+        }}
+      >
+        {visibleBlocks.length === 0 && (
+          <div className="panel">
+            <EmptyState message="nothing here" />
+          </div>
+        )}
+        {visibleBlocks.map((block) => (
+          <BlockView
+            key={block.id}
+            block={block}
+            ids={current[block.id] ?? []}
+            byId={byId}
+            mode={mode}
+            projects={projects}
+            areas={areas}
+            onEdit={onEdit}
+            subheadings={subheadings}
+          />
+        ))}
+        <DragOverlay>
+          {activeTask && (
+            <div className="rounded border border-accent-dim/60 shadow-lg">
+              <TodoCard task={activeTask} projects={projects} areas={areas} handle={<Grip />} />
+            </div>
+          )}
+        </DragOverlay>
+      </DndContext>
+
+      {done.length > 0 && (
+        <div className="panel">
+          <div className="mb-2 flex items-center gap-2">
+            <StatusDot color="muted" />
+            <span className="label">done · {done.length}</span>
+          </div>
+          <div className="-mx-2 divide-y divide-border">
+            {done.map((t) => (
+              <TodoCard key={t.id} task={t} projects={projects} areas={areas} onEdit={onEdit} />
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+const PRIO_DOT: Record<number, StatusColor> = { 1: "danger", 2: "warning", 3: "accent" }
+
+function BlockView({
+  block,
+  ids,
+  byId,
+  mode,
+  projects,
+  areas,
+  onEdit,
+  subheadings,
+}: {
+  block: Block
+  ids: string[]
+  byId: Map<string, Todo>
+  mode: GroupMode
+  projects: string[]
+  areas: string[]
+  onEdit?: (t: Todo) => void
+  subheadings: boolean
+}) {
+  const { setNodeRef, isOver } = useDroppable({ id: block.id })
+  const pid = mode === "project" ? projectId(String(block.value)) : null
+  const rows: ReactNode[] = []
+  let lastSec: string | number | undefined
+  for (const id of ids) {
+    const t = byId.get(id)
+    if (!t) continue
+    const sec = secondaryOf(t, mode)
+    rows.push(
+      <Fragment key={id}>
+        {subheadings && sec !== lastSec && (
+          <div className="flex items-center gap-2 px-2 pb-1 pt-3 first:pt-1">
+            {mode === "project" && <StatusDot color={PRIO_DOT[prio(t)]} />}
+            <span className="label">{secondaryLabel(sec, mode)}</span>
+          </div>
+        )}
+        <SortableTodo task={t} projects={projects} areas={areas} onEdit={onEdit} />
+      </Fragment>,
+    )
+    lastSec = sec
+  }
+
+  return (
+    <section className="panel" aria-label={`${block.label}, ${ids.length} to-dos`}>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <StatusDot color={mode === "priority" ? PRIO_DOT[Number(block.value)] : "accent"} />
+          <span className="text-sm font-medium text-text">
+            {block.label} <span className="font-mono text-text-secondary">· {ids.length}</span>
+          </span>
+        </div>
+        {pid && (
+          <Link to={`/projects/${pid}`} className="font-mono text-xs text-text-secondary hover:text-accent">
+            project →
+          </Link>
+        )}
+      </div>
+      <SortableContext id={block.id} items={ids} strategy={verticalListSortingStrategy}>
+        <div
+          ref={setNodeRef}
+          className={cn(
+            "-mx-2 min-h-[44px] rounded-sm divide-y divide-border transition-colors",
+            ids.length === 0 && "flex items-center justify-center border border-dashed border-border",
+            isOver && "bg-accent-soft/40",
+          )}
+        >
+          {ids.length === 0 ? <span className="text-xs text-text-label">drop here</span> : rows}
+        </div>
+      </SortableContext>
+    </section>
+  )
+}
+
+const Grip = forwardRef<HTMLButtonElement, HTMLAttributes<HTMLButtonElement>>(function Grip(props, ref) {
+  return (
+    <button
+      ref={ref}
+      type="button"
+      aria-label="drag to reorder"
+      title="drag to reorder"
+      className="mt-0.5 w-5 shrink-0 cursor-grab touch-none rounded-sm text-text-label hover:text-text focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent active:cursor-grabbing"
+      {...props}
+    >
+      <GripVertical className="h-4 w-4" />
+    </button>
+  )
+})
+
+function SortableTodo({
+  task,
+  projects,
+  areas,
+  onEdit,
+}: {
+  task: Todo
+  projects: string[]
+  areas: string[]
+  onEdit?: (t: Todo) => void
+}) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } =
+    useSortable({ id: task.id })
+  return (
+    <div
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      className={cn(isDragging && "opacity-30")}
+    >
+      <TodoCard
+        task={task}
+        projects={projects}
+        areas={areas}
+        onEdit={onEdit}
+        handle={<Grip ref={setActivatorNodeRef} {...attributes} {...listeners} />}
+      />
+    </div>
+  )
+}

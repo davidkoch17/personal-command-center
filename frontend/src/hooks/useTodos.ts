@@ -22,6 +22,12 @@ export interface Todo {
   notes: string
   subtasks: TodoSubtask[]
   session?: boolean // on the "working session" list
+  /** Project folder name, e.g. "9 - K&E Mobility" (backend fills a default if missing). */
+  project: string
+  /** Sort position inside its block — lower first, spaced in steps of 10. */
+  order: number
+  /** Set by the backend when the file has no `project` for this task. */
+  project_missing?: boolean
 }
 
 export interface TodosResponse {
@@ -31,11 +37,26 @@ export interface TodosResponse {
   path: string
   statuses: TodoStatus[]
   areas: string[] // fixed area list from the backend (schema v1)
+  projects: string[] // valid `project` values: project folders in number order
+  default_project: string
 }
 
-export type TodoFields = Partial<Omit<Todo, "id">>
+export type TodoFields = Partial<Omit<Todo, "id" | "project_missing">>
 
+export interface ReorderItem {
+  id: string
+  order: number
+  priority?: number
+  project?: string
+}
+
+/**
+ * One query key for every to-do view (to-dos page, Today, project pages), so a
+ * change anywhere shows up everywhere. Project cards carry to-do counts, so
+ * their query is invalidated too.
+ */
 const KEY = ["todos"]
+const PROJECT_CARDS_KEY = ["project-overviews"]
 
 /** The whole todos.json. Refetches on focus so chat-Claude edits show up. */
 export function useTodos() {
@@ -62,9 +83,55 @@ function useTodoMutation<V>(fn: (vars: V) => Promise<unknown>, failMsg: string) 
   const qc = useQueryClient()
   return useMutation({
     mutationFn: fn,
-    onSuccess: () => qc.invalidateQueries({ queryKey: KEY }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: KEY })
+      qc.invalidateQueries({ queryKey: PROJECT_CARDS_KEY })
+    },
     onError: (err) => toast.error(failMsg, errorDetail(err)),
   })
+}
+
+/**
+ * Apply one drag-and-drop. The cache is updated synchronously (no flicker when
+ * the dragged card lands), then `POST /api/todos/reorder` saves it in one
+ * write; on failure the previous list is restored and a toast explains why.
+ */
+export function useReorderTodos() {
+  const qc = useQueryClient()
+  const mutation = useMutation({
+    mutationFn: (items: ReorderItem[]) => api.post<{ updated: Todo[] }>("/api/todos/reorder", items),
+  })
+  return (items: ReorderItem[]) => {
+    if (items.length === 0) return
+    void qc.cancelQueries({ queryKey: KEY })
+    const previous = qc.getQueryData<TodosResponse>(KEY)
+    const patch = new Map(items.map((i) => [i.id, i]))
+    qc.setQueryData<TodosResponse>(KEY, (data) =>
+      data && {
+        ...data,
+        tasks: data.tasks.map((t) => {
+          const p = patch.get(t.id)
+          if (!p) return t
+          return {
+            ...t,
+            order: p.order,
+            ...(p.priority !== undefined && { priority: p.priority }),
+            ...(p.project !== undefined && { project: p.project, project_missing: false }),
+          }
+        }),
+      },
+    )
+    mutation.mutate(items, {
+      onError: (err) => {
+        if (previous) qc.setQueryData(KEY, previous)
+        toast.error("could not save the new order — undone", errorDetail(err))
+      },
+      onSettled: () => {
+        qc.invalidateQueries({ queryKey: KEY })
+        qc.invalidateQueries({ queryKey: PROJECT_CARDS_KEY })
+      },
+    })
+  }
 }
 
 export function useCreateTodo() {
