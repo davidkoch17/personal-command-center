@@ -92,8 +92,8 @@ export function TodoCard({ task, projects, areas, onEdit, handle, hideProjectChi
   const pill = STATUS_PILL[task.status]
 
   return (
-    <div className={cn("bg-bg-panel", isDone && "opacity-60")}>
-      <div className="flex items-start gap-1.5 px-1 py-2 max-[359px]:flex-wrap">
+    <div className={cn("box-border w-full min-w-0 bg-bg-panel", isDone && "opacity-60")}>
+      <div className="flex w-full min-w-0 items-start gap-1.5 px-1 py-2 max-[359px]:flex-wrap">
         {handle ?? <span className="w-5 shrink-0" />}
         <button
           type="button"
@@ -141,7 +141,7 @@ export function TodoCard({ task, projects, areas, onEdit, handle, hideProjectChi
           </span>
         </button>
         {/* Fixed-width meta column: pill | due | star line up across cards. */}
-        <div className="flex shrink-0 items-center justify-end max-[359px]:w-full">
+        <div className="flex shrink-0 items-center justify-end self-center max-[359px]:w-full">
           <span className="flex w-[54px] justify-end sm:w-[74px]">
             {pill && (
               <Tag variant={pill} className="px-1.5 text-[10px] normal-case tracking-normal">
@@ -167,12 +167,6 @@ export function TodoCard({ task, projects, areas, onEdit, handle, hideProjectChi
           </button>
         </div>
       </div>
-
-      {subs.length > 0 && (
-        <div className="mb-2 ml-12 mr-2 h-1 overflow-hidden rounded-full bg-bg-panel-hover">
-          <div className="h-full bg-accent transition-[width]" style={{ width: `${(doneCount / subs.length) * 100}%` }} />
-        </div>
-      )}
 
       {open && (
         <CardDetails

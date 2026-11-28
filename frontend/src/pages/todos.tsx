@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useSearchParams } from "react-router-dom"
 import { Plus } from "lucide-react"
 import { Panel } from "@/components/ui/panel"
@@ -55,6 +55,17 @@ export function Todos() {
   const area = params.get("area") ?? "all"
   const showDone = params.get("done") === "1"
   const [mode, setMode] = useGroupMode()
+  // Deep link "?group=project" (e.g. "Show all open to-dos" on /projects) sets the grouping once.
+  const groupParam = params.get("group")
+  useEffect(() => {
+    if (groupParam !== "project" && groupParam !== "priority") return
+    setMode(groupParam)
+    setParams((p) => {
+      p.delete("group")
+      return p
+    }, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [groupParam])
   const [editing, setEditing] = useState<Todo | null>(null)
   const [creating, setCreating] = useState(false)
   const update = useUpdateTodo()

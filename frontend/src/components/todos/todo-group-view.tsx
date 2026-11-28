@@ -242,7 +242,7 @@ export function TodoGroupView({
             <StatusDot color="muted" />
             <span className="label">done · {done.length}</span>
           </div>
-          <div className="-mx-2 divide-y divide-border">
+          <div className="w-full min-w-0 divide-y divide-border">
             {done.map((t) => (
               <TodoCard key={t.id} task={t} projects={projects} areas={areas} onEdit={onEdit} hideProjectChip={hideProjectChip} />
             ))}
@@ -278,7 +278,9 @@ function BlockView({
   hideProjectChip: boolean
   dragging: boolean
 }) {
-  const { setNodeRef, isOver } = useDroppable({ id: block.id })
+  // Only an empty block is a drop target of its own; otherwise its cards are
+  // (a droppable block around its cards would swallow keyboard moves).
+  const { setNodeRef, isOver } = useDroppable({ id: block.id, disabled: ids.length > 0 })
   const pid = mode === "project" && showLink ? projectId(String(block.value)) : null
   const rows: ReactNode[] = []
   let lastSec: string | number | undefined
@@ -301,7 +303,7 @@ function BlockView({
   }
 
   return (
-    <section className="panel max-sm:px-2.5" aria-label={`${block.label}, ${ids.length} to-dos`}>
+    <section className="panel box-border w-full min-w-0 max-sm:px-2.5" aria-label={`${block.label}, ${ids.length} to-dos`}>
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <StatusDot color={mode === "priority" ? PRIO_DOT[Number(block.value)] : "accent"} />
@@ -319,7 +321,7 @@ function BlockView({
         <div
           ref={setNodeRef}
           className={cn(
-            "-mx-2 min-h-[44px] rounded-sm divide-y divide-border transition-colors",
+            "box-border w-full min-w-0 min-h-[44px] rounded-sm divide-y divide-border transition-colors",
             ids.length === 0 && "flex items-center justify-center border border-dashed border-border",
             isOver && "bg-accent-soft/40",
           )}

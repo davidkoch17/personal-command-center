@@ -1,24 +1,25 @@
 import { useMemo, useState, type ReactNode } from "react"
 import { Link, useParams } from "react-router-dom"
-import { ExternalLink, File, FileText, Folder, Hourglass, Inbox, Send } from "lucide-react"
+import { ChevronDown, ChevronRight, ExternalLink, File, FileText, Folder, Inbox, Send } from "lucide-react"
 import { Panel } from "@/components/ui/panel"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { Skeleton } from "@/components/ui/skeleton"
 import { EmptyState } from "@/components/ui/empty-state"
-import { TaskCheck } from "@/components/ui/task-check"
 import { InlineMd, WikilinkProvider } from "@/components/ui/inline-markdown"
 import { ChatMarkdown } from "@/components/chat/chat-markdown"
-import { AttentionBadges, OverviewStatusTag } from "@/components/projects/overview-bits"
-import { ProjectTodos } from "@/components/todos/project-todos"
-import { HandoverSection } from "@/components/projects/handover-section"
+import { AttentionBadges, StatusPicker } from "@/components/projects/overview-bits"
+import { ProjectTodos, StarredTodos, useProjectTodoSplit } from "@/components/todos/project-todos"
+import { HeaderChips } from "@/components/projects/header-chips"
+import { RoadmapSwimlane } from "@/components/projects/roadmap-swimlane"
+import { BusinessPlanPanel } from "@/components/projects/business-plan-panel"
+import { RoadmapPanel } from "@/components/projects/roadmap-panel"
 import {
   ddmm,
   obsidianUrl,
   useAppendOverviewUpdate,
   useProjectOverview,
-  useToggleOverviewItem,
-  type OpenItem,
+  useSetProjectStatus,
   type ProjectOverview as Overview,
   type RecentFile,
 } from "@/hooks/useProjectOverview"
@@ -28,7 +29,9 @@ import { cn } from "@/lib/utils"
 
 /**
  * One project's overview page, rendered from its `_overview.md`.
- * Only two writes happen here: ticking a ✅ item and appending an update line.
+ * Decision-first layout: header chips, focus row (starred to-dos | next action +
+ * decision), roadmap, business plan, other to-dos, notes and decisions, and a
+ * collapsed archive. Writes: status pill, to-dos, and the updates inbox.
  */
 export function ProjectOverview() {
   const { id } = useParams<{ id: string }>()
@@ -68,11 +71,14 @@ function OverviewBody({ id, ov }: { id: string; ov: Overview }) {
     .pop()
   const stale = !lastTouch || Date.parse(today) - Date.parse(lastTouch) > 21 * 864e5
   const next = ov.next_action || ov.status_section.next_action
+  const setStatus = useSetProjectStatus()
+  const { mine, data: todoData } = useProjectTodoSplit(ov.folder)
+  const todoIds = useMemo(() => new Set((todoData?.tasks ?? []).map((t) => t.id)), [todoData])
 
   // Obsidian [[wikilinks]] anywhere on this page become clickable.
   return (
     <WikilinkProvider>
-      {/* Header */}
+      {/* 1. Header band */}
       {ov.intro?.nav.length > 0 && (
         <div className="-mt-3 flex flex-wrap gap-x-4 font-mono text-xs text-text-secondary">
           {ov.intro.nav.map((n, i) => (
@@ -83,7 +89,7 @@ function OverviewBody({ id, ov }: { id: string; ov: Overview }) {
         </div>
       )}
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 space-y-2">
+        <div className="min-w-0 flex-1 space-y-2">
           <h1 className="page-title normal-case">{ov.name}</h1>
           {ov.intro?.quote.length > 0 && (
             <p className="max-w-3xl text-sm text-text-secondary">
@@ -91,12 +97,13 @@ function OverviewBody({ id, ov }: { id: string; ov: Overview }) {
             </p>
           )}
           <div className="flex flex-wrap items-center gap-1.5">
-            <OverviewStatusTag status={ov.status} />
+            <StatusPicker status={ov.status} onChange={(s) => setStatus({ id: ov.id, status: s })} />
             <AttentionBadges card={{ stale, review_due: reviewDue, review_by: ov.review_by }} />
             <span className="font-mono text-[11px] text-text-label">
               updated {ddmm(ov.updated)} · review {ddmm(ov.review_by)}
             </span>
           </div>
+          <HeaderChips ov={ov} todos={mine} />
         </div>
         {ov.overview_vault_path && (
           <Button asChild variant="secondary" size="sm">
@@ -116,72 +123,62 @@ function OverviewBody({ id, ov }: { id: string; ov: Overview }) {
         </Panel>
       )}
 
-      {/* Status + next action */}
-      <Panel title="status" statusDotColor="accent">
-        {next && (
-          <div className="mb-3 rounded-sm border border-accent-dim/40 bg-accent-soft px-3 py-2 text-sm text-text">
-            <span className="label mr-2">next action</span>
-            <InlineMd text={next} />
-          </div>
-        )}
-        {ov.status_section.current ? (
-          <p className="text-sm text-text-secondary">
-            <InlineMd text={ov.status_section.current} />
-          </p>
-        ) : ov.status_section.markdown ? (
-          <div className="text-sm text-text-secondary">
-            <ChatMarkdown text={ov.status_section.markdown} />
-          </div>
-        ) : (
-          <EmptyState message="no status yet" />
-        )}
-      </Panel>
-
-      {/* To-dos from todos.json (source of truth); the ✅ list below stays the narrative overview */}
-      <ProjectTodos folder={ov.folder} />
-
-      {/* Cross-project messages (_handover.md) */}
-      <HandoverSection id={id} name={ov.name} />
-
-      {/* Open items */}
-      <OpenItems id={id} items={ov.open} />
-
-      {/* Activity + recent files */}
+      {/* 2. Focus row: starred to-dos | next action + open decision */}
       <div className="grid gap-5 lg:grid-cols-2">
-        <Panel title="recent activity" meta={ov.activity.length ? `${ov.activity.length}` : undefined}>
-          {ov.activity.length === 0 ? (
-            <EmptyState message="no activity yet" />
+        <StarredTodos folder={ov.folder} />
+        <Panel title="next action" statusDotColor="accent" className="h-full">
+          {next ? (
+            <p className="text-sm text-text">
+              <InlineMd text={next} />
+            </p>
           ) : (
-            <ol className="relative space-y-3 border-l border-border pl-4">
-              {ov.activity.map((a, i) => (
-                <li key={i} className="relative text-sm">
-                  <span className="absolute -left-[21px] top-1.5 h-2 w-2 rounded-full bg-accent" />
-                  <span className="mr-2 font-mono text-xs text-text-label">{a.date_raw || "—"}</span>
-                  <span className="text-text-secondary">
-                    <InlineMd text={a.text} />
-                  </span>
-                </li>
-              ))}
-            </ol>
+            <EmptyState message="no next action set" />
           )}
-        </Panel>
-        <Panel title="recently changed files" meta={`${ov.recent_files.length}`}>
-          {ov.recent_files.length === 0 ? (
-            <EmptyState icon={File} message="no files in the project folder" />
-          ) : (
-            <ul className="space-y-0.5">
-              {ov.recent_files.map((f) => (
-                <li key={f.rel_path}>
-                  <RecentFileRow file={f} />
-                </li>
-              ))}
-            </ul>
+          {ov.decision && (
+            <div className="mt-4 rounded-sm border border-warning/30 bg-warning/5 px-3 py-2">
+              <div className="label mb-0.5 flex items-center justify-between">
+                <span>open decision</span>
+                {ov.decision_due && <span className="font-mono normal-case">due {ddmm(ov.decision_due)}</span>}
+              </div>
+              <p className="text-sm text-text">
+                <InlineMd text={ov.decision} />
+              </p>
+            </div>
+          )}
+          {ov.status_section.current && (
+            <p className="mt-4 text-xs text-text-secondary">
+              <span className="label mr-1.5">status</span>
+              <InlineMd text={ov.status_section.current} />
+            </p>
           )}
         </Panel>
       </div>
 
-      {/* Notes & decisions */}
-      <Panel title="notes & decisions">
+      {/* 3. Roadmap: _roadmap.json swimlanes, else the ## 🗺 list, else nothing */}
+      {ov.roadmap ? (
+        <RoadmapSwimlane roadmap={ov.roadmap} todoIds={todoIds} />
+      ) : ov.roadmap_md ? (
+        <RoadmapPanel markdown={ov.roadmap_md} />
+      ) : null}
+      {ov.roadmap_error && <SideFileError message={ov.roadmap_error} />}
+
+      {/* 4. Business plan: bp_summary.json, else the ## 📊 markdown, else nothing */}
+      {ov.bp_summary ? (
+        <BusinessPlanPanel bp={ov.bp_summary} modelPath={ov.bp_model_path} modelExists={ov.bp_model_exists} />
+      ) : ov.plan_md ? (
+        <Panel title="business plan" statusDotColor="accent">
+          <div className="text-sm text-text-secondary">
+            <ChatMarkdown text={ov.plan_md} />
+          </div>
+        </Panel>
+      ) : null}
+      {ov.bp_summary_error && <SideFileError message={ov.bp_summary_error} />}
+
+      {/* 5. Other to-dos (starred ones are in the focus row) */}
+      <ProjectTodos folder={ov.folder} />
+
+      {/* 6. Decisions log */}
+      <Panel title="notes and decisions">
         {ov.notes_md ? (
           <div className="text-sm text-text-secondary">
             <ChatMarkdown text={ov.notes_md} />
@@ -191,82 +188,91 @@ function OverviewBody({ id, ov }: { id: string; ov: Overview }) {
         )}
       </Panel>
 
-      {/* Where things live */}
-      <WhereTable ov={ov} />
-
-      {/* Updates inbox */}
-      <UpdatesBox id={id} updates={ov.updates} />
+      {/* 7. Archive (collapsed by default, remembered per project) */}
+      <Archive projectId={ov.id}>
+        <div className="grid gap-5 lg:grid-cols-2">
+          <Panel title="recent activity" meta={ov.activity.length ? `${ov.activity.length}` : undefined}>
+            {ov.activity.length === 0 ? (
+              <EmptyState message="no activity yet" />
+            ) : (
+              <ol className="relative space-y-3 border-l border-border pl-4">
+                {ov.activity.map((a, i) => (
+                  <li key={i} className="relative text-sm">
+                    <span className="absolute -left-[21px] top-1.5 h-2 w-2 rounded-full bg-accent" />
+                    <span className="mr-2 font-mono text-xs text-text-label">{a.date_raw || "—"}</span>
+                    <span className="text-text-secondary">
+                      <InlineMd text={a.text} />
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </Panel>
+          <Panel title="recently changed files" meta={`${ov.recent_files.length}`}>
+            {ov.recent_files.length === 0 ? (
+              <EmptyState icon={File} message="no files in the project folder" />
+            ) : (
+              <ul className="space-y-0.5">
+                {ov.recent_files.map((f) => (
+                  <li key={f.rel_path}>
+                    <RecentFileRow file={f} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </div>
+        <WhereTable ov={ov} />
+        <UpdatesBox id={id} updates={ov.updates} />
+      </Archive>
     </WikilinkProvider>
   )
 }
 
-// --- open items ---------------------------------------------------------------
-function OpenItems({ id, items }: { id: string; items: OpenItem[] }) {
-  const toggle = useToggleOverviewItem(id)
-  const groups = useMemo(() => {
-    const out: { name: string | null; note: string; items: OpenItem[] }[] = []
-    for (const it of items) {
-      const last = out[out.length - 1]
-      if (last && last.name === it.group) last.items.push(it)
-      else out.push({ name: it.group, note: it.group_note, items: [it] })
-    }
-    return out
-  }, [items])
-  const open = items.filter((i) => !i.checked)
-  const waiting = open.filter((i) => i.waiting).length
-
-  function flip(it: OpenItem) {
-    toggle.mutate(
-      { index: it.index, text: it.text },
-      {
-        onSuccess: (r) => toast.show(r.checked ? "checked off" : "reopened", { detail: it.text }),
-        onError: (e) => toast.error("could not save", String(e)),
-      },
-    )
-  }
-
+/** A side file (_roadmap.json / bp_summary.json) exists but could not be read. */
+function SideFileError({ message }: { message: string }) {
   return (
-    <Panel
-      title="open items"
-      statusDotColor={open.length ? "warning" : "success"}
-      meta={`${open.length - waiting} open · ${waiting} waiting`}
-    >
-      {items.length === 0 ? (
-        <EmptyState message="no open items" />
-      ) : (
-        <div className="space-y-4">
-          {groups.map((g, gi) => (
-            <div key={gi} className="space-y-1">
-              {g.name && (
-                <div className="text-xs font-semibold text-text">
-                  <InlineMd text={g.name} />
-                  {g.note && (
-                    <span className="ml-2 font-normal text-text-label">
-                      <InlineMd text={g.note} />
-                    </span>
-                  )}
-                </div>
-              )}
-              {g.items.map((it) => (
-                <TaskCheck
-                  key={`${it.index}-${it.text}`}
-                  checked={it.checked}
-                  onToggle={() => flip(it)}
-                  disabled={toggle.isPending}
-                >
-                  <span className="inline-flex flex-wrap items-baseline gap-1.5">
-                    {it.waiting && !it.checked && (
-                      <Hourglass className="h-3 w-3 shrink-0 self-center text-warning" aria-label="waiting" />
-                    )}
-                    <InlineMd text={it.text.replace(/⏳\s*/, "")} />
-                  </span>
-                </TaskCheck>
-              ))}
-            </div>
-          ))}
-        </div>
-      )}
+    <Panel title="could not read side file" statusDotColor="warning">
+      <p className="font-mono text-xs text-text-secondary">{message}</p>
     </Panel>
+  )
+}
+
+const ARCHIVE_KEY = "cc-project-archive-open:"
+
+/** Collapsed-by-default archive block; open state remembered per project in localStorage. */
+function Archive({ projectId, children }: { projectId: string; children: ReactNode }) {
+  const [open, setOpen] = useState(() => {
+    try {
+      return localStorage.getItem(ARCHIVE_KEY + projectId) === "1"
+    } catch {
+      return false
+    }
+  })
+  function toggle() {
+    setOpen((o) => {
+      try {
+        localStorage.setItem(ARCHIVE_KEY + projectId, o ? "0" : "1")
+      } catch {
+        /* storage blocked: state just isn't remembered */
+      }
+      return !o
+    })
+  }
+  return (
+    <section aria-label="archive" className="space-y-5">
+      <button
+        type="button"
+        onClick={toggle}
+        aria-expanded={open}
+        className="flex w-full items-center gap-2 border-t border-border pt-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+      >
+        {open ? <ChevronDown className="h-4 w-4 text-text-secondary" /> : <ChevronRight className="h-4 w-4 text-text-secondary" />}
+        <span className="label">archive</span>
+        <span className="text-xs text-text-label">recent activity, changed files, where things live, updates inbox</span>
+      </button>
+      {open && children}
+    </section>
   )
 }
 

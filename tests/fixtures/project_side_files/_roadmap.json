@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "updated": "2026-11-28",
+  "phases": [
+    {"id": "P0", "title": "Foundation", "timing": "2025–2026"},
+    {"id": "P1", "title": "January test", "timing": "Dec 2026 – Jan 2027", "gate": "Go / no-go"},
+    {"id": "P2", "title": "Scale", "timing": "2027"}
+  ],
+  "workstreams": [
+    {"id": "company", "title": "Company and compliance"},
+    {"id": "finance", "title": "Finance"}
+  ],
+  "steps": [
+    {"id": "s-001", "title": "Register company", "phase": "P0", "workstream": "company", "status": "done", "due": null, "todo_id": null, "notes": null},
+    {"id": "s-002", "title": "Zero VAT returns", "phase": "P0", "workstream": "finance", "status": "done", "due": null, "todo_id": null, "notes": null},
+    {"id": "s-003", "title": "Reply to tax office", "phase": "P1", "workstream": "finance", "status": "in_progress", "due": "2026-11-29", "todo_id": "finanzamt-speyer-ke", "notes": "Find the letter first"},
+    {"id": "s-004", "title": "Re-file licence", "phase": "P1", "workstream": "company", "status": "blocked", "due": null, "todo_id": null, "notes": null},
+    {"id": "s-005", "title": "Second car", "phase": "P2", "workstream": "finance", "status": "open", "due": null, "todo_id": null, "notes": null},
+    {"broken": "step without title is dropped"}
+  ],
+  "alternative": {
+    "title": "Wind-down (if no-go)",
+    "steps": [
+      {"id": "a-001", "title": "Shareholder resolution", "phase": null, "workstream": null, "status": "open", "due": null, "todo_id": null, "notes": null}
+    ]
+  }
+}

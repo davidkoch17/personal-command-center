@@ -1,84 +1,115 @@
 import { useMemo, useState } from "react"
 import { Link } from "react-router-dom"
 import { Panel } from "@/components/ui/panel"
-import { Toggle } from "@/components/ui/toggle"
 import { Skeleton } from "@/components/ui/skeleton"
+import { EmptyState } from "@/components/ui/empty-state"
 import { TodoGroupView } from "@/components/todos/todo-group-view"
+import { TodoCard } from "@/components/todos/todo-card"
 import { TodoDialog } from "@/components/todos/todo-dialog"
 import { QuickAdd } from "@/components/todos/quick-add"
 import { useTodos, type Todo } from "@/hooks/useTodos"
 
-type Filter = "open" | "session"
+/** Open to-dos of one project folder, split into starred (session) and the rest. */
+export function useProjectTodoSplit(folder: string) {
+  const query = useTodos()
+  const split = useMemo(() => {
+    const mine = (query.data?.tasks ?? []).filter((t) => t.project === folder && t.status !== "done")
+    return {
+      mine,
+      starred: mine.filter((t) => t.session).sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
+      others: mine.filter((t) => !t.session),
+    }
+  }, [query.data, folder])
+  return { ...query, ...split }
+}
+
+/** Shared edit dialog wiring for both blocks below. */
+function useEditDialog() {
+  const { data } = useTodos()
+  const [editing, setEditing] = useState<Todo | null>(null)
+  const dialog =
+    editing && data ? (
+      <TodoDialog
+        key={editing.id}
+        task={editing}
+        areas={data.areas}
+        projects={data.projects}
+        defaultProject={data.default_project}
+        onClose={() => setEditing(null)}
+      />
+    ) : null
+  return { setEditing, dialog }
+}
 
 /**
- * To-dos of one project (`project == folder`) from the shared todos.json.
- * Renders the same `TodoGroupView` block as the to-dos page grouped "by
- * project" (same header, P1/P2/P3 subheadings, card and drag and drop) and
- * uses the same query, so changes show up in both places immediately.
+ * "working on now": the project's starred to-dos (`session: true`) as compact
+ * cards — the same TodoCard as everywhere, project chip hidden.
+ */
+export function StarredTodos({ folder }: { folder: string }) {
+  const { data, isLoading, starred } = useProjectTodoSplit(folder)
+  const { setEditing, dialog } = useEditDialog()
+  return (
+    <Panel
+      title="working on now"
+      statusDotColor={starred.length ? "warning" : "muted"}
+      meta={<Link to="/todos" className="hover:text-text">working session →</Link>}
+      className="h-full"
+    >
+      {isLoading ? (
+        <Skeleton className="h-16" />
+      ) : starred.length === 0 ? (
+        <EmptyState message="nothing starred — star a to-do below to pin it here" />
+      ) : (
+        <div className="w-full min-w-0 divide-y divide-border">
+          {starred.map((t) => (
+            <TodoCard
+              key={t.id}
+              task={t}
+              projects={data?.projects ?? []}
+              areas={data?.areas ?? []}
+              onEdit={setEditing}
+              hideProjectChip
+            />
+          ))}
+        </div>
+      )}
+      {dialog}
+    </Panel>
+  )
+}
+
+/**
+ * The project's other open to-dos (everything not starred): quick add plus the
+ * same `TodoGroupView` block as the to-dos page grouped "by project".
  */
 export function ProjectTodos({ folder }: { folder: string }) {
-  const { data, isLoading } = useTodos()
-  const [filter, setFilter] = useState<Filter>("open")
-  const [editing, setEditing] = useState<Todo | null>(null)
-
-  const { shown, openCount, sessionCount } = useMemo(() => {
-    const mine = (data?.tasks ?? []).filter((t) => t.project === folder && t.status !== "done")
-    const session = mine.filter((t) => t.session)
-    return {
-      shown: filter === "session" ? session : mine,
-      openCount: mine.length,
-      sessionCount: session.length,
-    }
-  }, [data, folder, filter])
-
-  const projects = data?.projects ?? []
-  const areas = data?.areas ?? []
-
+  const { data, isLoading, mine, starred, others } = useProjectTodoSplit(folder)
+  const { setEditing, dialog } = useEditDialog()
   return (
     <div className="space-y-3">
       <Panel
-        title={`to-dos · ${openCount} open · ${sessionCount} this weekend`}
-        statusDotColor={openCount ? "accent" : "muted"}
-        meta={<Link to="/todos" className="hover:text-text">working session →</Link>}
+        title="other to-dos"
+        statusDotColor={others.length ? "accent" : "muted"}
+        meta={`${mine.length} open · ${starred.length} starred`}
       >
-        <div className="space-y-3">
-          <Toggle<Filter>
-            value={filter}
-            onChange={setFilter}
-            options={[
-              { value: "open", label: "all open" },
-              { value: "session", label: "session only" },
-            ]}
-          />
-          <QuickAdd
-            defaults={filter === "session" ? { project: folder, session: true } : { project: folder }}
-            placeholder="add a to-do for this project and press enter"
-          />
-        </div>
+        <QuickAdd defaults={{ project: folder }} placeholder="add a to-do for this project and press enter" />
       </Panel>
       {isLoading ? (
         <Skeleton className="h-24" />
       ) : (
-        <TodoGroupView
-          tasks={shown}
-          mode="project"
-          onlyProject={folder}
-          hideProjectChip
-          projects={projects}
-          areas={areas}
-          onEdit={setEditing}
-        />
+        others.length > 0 && (
+          <TodoGroupView
+            tasks={others}
+            mode="project"
+            onlyProject={folder}
+            hideProjectChip
+            projects={data?.projects ?? []}
+            areas={data?.areas ?? []}
+            onEdit={setEditing}
+          />
+        )
       )}
-      {editing && data && (
-        <TodoDialog
-          key={editing.id}
-          task={editing}
-          areas={areas}
-          projects={projects}
-          defaultProject={data.default_project}
-          onClose={() => setEditing(null)}
-        />
-      )}
+      {dialog}
     </div>
   )
 }

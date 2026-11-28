@@ -1,25 +1,58 @@
-import { Link } from "react-router-dom"
-import { FileText, FolderKanban, Lightbulb } from "lucide-react"
+import { useMemo } from "react"
+import { Link, useSearchParams } from "react-router-dom"
+import { FileText, FolderKanban, Lightbulb, X } from "lucide-react"
 import { Panel } from "@/components/ui/panel"
 import { Skeleton } from "@/components/ui/skeleton"
 import { EmptyState } from "@/components/ui/empty-state"
-import { ProjectOverviewCardView } from "@/components/projects/overview-bits"
-import { useProjectOverviews } from "@/hooks/useProjectOverview"
+import { ProjectBoard, byOrder } from "@/components/projects/project-board"
+import { useProjectOverviews, type ProjectOverviewCard } from "@/hooks/useProjectOverview"
 import { cn } from "@/lib/utils"
 
+type Filter = "active" | "open" | "review_due" | "stale"
+
+const FILTERS: Record<Filter, { label: string; test: (c: ProjectOverviewCard) => boolean }> = {
+  active: { label: "active projects", test: (c) => c.status === "active" },
+  open: { label: "open to-dos", test: (c) => (c.todo_open ?? 0) > 0 },
+  review_due: { label: "review due", test: (c) => c.review_due },
+  stale: { label: "stale", test: (c) => c.stale },
+}
+
+/** Open Items filter: most open to-dos first, then the normal order. */
+const byOpenTodos = (a: ProjectOverviewCard, b: ProjectOverviewCard) =>
+  (b.todo_open ?? 0) - (a.todo_open ?? 0) || byOrder(a, b)
+
 /**
- * Projects — one card per project folder, fed by its `_overview.md`.
- * The backend already sorts: review due → active → waiting → paused → done.
- * Ideas pipeline / weekly briefing are only small links here, not panels.
+ * Projects — one card per project folder (`_overview.md`), in status sections
+ * (Active, Waiting, Paused, Done). Cards can be dragged to reorder or into
+ * another section; the status pill is a dropdown. The four tiles filter the
+ * grid (one at a time, kept in `?filter=`).
  */
 export function Projects() {
   const { data, isLoading, isError } = useProjectOverviews()
+  const [params, setParams] = useSearchParams()
+  const raw = params.get("filter")
+  const filter = raw && raw in FILTERS ? (raw as Filter) : null
   const cards = data ?? []
-  const active = cards.filter((c) => c.status === "active").length
-  const openTotal = cards.reduce((n, c) => n + c.open_count + c.waiting_count, 0)
-  const waitingTotal = cards.reduce((n, c) => n + c.waiting_count, 0)
-  const reviewDue = cards.filter((c) => c.review_due).length
-  const stale = cards.filter((c) => c.stale).length
+
+  function toggle(f: Filter) {
+    setParams((p) => {
+      if (filter === f) p.delete("filter")
+      else p.set("filter", f)
+      return p
+    })
+  }
+
+  const counts = useMemo(
+    () => ({
+      active: cards.filter(FILTERS.active.test).length,
+      open: cards.reduce((n, c) => n + (c.todo_open ?? 0), 0),
+      waiting: cards.reduce((n, c) => n + (c.todo_waiting ?? 0), 0),
+      review_due: cards.filter(FILTERS.review_due.test).length,
+      stale: cards.filter(FILTERS.stale.test).length,
+    }),
+    [cards],
+  )
+  const shown = filter ? cards.filter(FILTERS[filter].test) : cards
 
   return (
     <div className="space-y-4">
@@ -35,17 +68,53 @@ export function Projects() {
         </div>
       </div>
 
-      {/* Key figures — all from the _overview.md files */}
+      {/* Key figures — click to filter (one at a time) */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label="active projects" value={isLoading ? "…" : `${active}/${cards.length}`} />
-        <Stat
-          label="open items"
-          value={isLoading ? "…" : String(openTotal)}
-          sub={waitingTotal ? `${waitingTotal} waiting` : undefined}
+        <Tile
+          label="active projects"
+          value={isLoading ? "…" : `${counts.active}/${cards.length}`}
+          pressed={filter === "active"}
+          onClick={() => toggle("active")}
         />
-        <Stat label="review due" value={isLoading ? "…" : String(reviewDue)} tone={reviewDue ? "danger" : undefined} />
-        <Stat label="stale" value={isLoading ? "…" : String(stale)} tone={stale ? "warning" : undefined} sub="quiet for >21 days" />
+        <Tile
+          label="open items"
+          value={isLoading ? "…" : String(counts.open)}
+          sub={counts.waiting ? `${counts.waiting} waiting · to-dos` : "to-dos in todos.json"}
+          pressed={filter === "open"}
+          onClick={() => toggle("open")}
+        />
+        <Tile
+          label="review due"
+          value={isLoading ? "…" : String(counts.review_due)}
+          tone={counts.review_due ? "danger" : undefined}
+          pressed={filter === "review_due"}
+          onClick={() => toggle("review_due")}
+        />
+        <Tile
+          label="stale"
+          value={isLoading ? "…" : String(counts.stale)}
+          tone={counts.stale ? "warning" : undefined}
+          sub="quiet for >21 days"
+          pressed={filter === "stale"}
+          onClick={() => toggle("stale")}
+        />
       </div>
+
+      {filter && (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-text-secondary">
+          <span>
+            showing <span className="text-text">{FILTERS[filter].label}</span> · {shown.length} of {cards.length} projects
+            · drag and drop is off while filtered
+          </span>
+          <button
+            type="button"
+            onClick={() => toggle(filter)}
+            className="inline-flex items-center gap-1 rounded-full border border-border bg-bg-panel px-2 py-0.5 hover:border-border-focus hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+          >
+            <X className="h-3 w-3" /> clear filter
+          </button>
+        </div>
+      )}
 
       {isError && (
         <Panel title="error" statusDotColor="danger">
@@ -59,32 +128,55 @@ export function Projects() {
             <Skeleton key={i} className="h-40" />
           ))}
         </div>
-      ) : cards.length === 0 && !isError ? (
+      ) : isError ? null : cards.length === 0 ? (
         <EmptyState icon={FolderKanban} message="no project folders found." />
+      ) : shown.length === 0 ? (
+        <Panel>
+          <EmptyState message="no project matches this filter" />
+        </Panel>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {cards.map((c) => (
-            <ProjectOverviewCardView key={c.id} card={c} />
-          ))}
-        </div>
+        <ProjectBoard cards={shown} sort={filter === "open" ? byOpenTodos : byOrder} draggable={!filter} />
+      )}
+
+      {filter === "open" && (
+        <Link
+          to="/todos?view=all&group=project"
+          className="inline-block font-mono text-xs text-text-secondary hover:text-accent"
+        >
+          Show all open to-dos →
+        </Link>
       )}
     </div>
   )
 }
 
-function Stat({
+function Tile({
   label,
   value,
   sub,
   tone,
+  pressed,
+  onClick,
 }: {
   label: string
   value: string
   sub?: string
   tone?: "danger" | "warning"
+  pressed: boolean
+  onClick: () => void
 }) {
   return (
-    <div className="panel flex flex-col gap-1">
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={pressed}
+      title={pressed ? "click to clear the filter" : `show only: ${label}`}
+      className={cn(
+        "panel flex cursor-pointer flex-col gap-1 text-left transition-colors hover:border-border-focus hover:bg-bg-panel-hover",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50",
+        pressed && "border-accent bg-accent-soft hover:bg-accent-soft",
+      )}
+    >
       <span className="label">{label}</span>
       <span
         className={cn(
@@ -96,6 +188,6 @@ function Stat({
         {value}
       </span>
       {sub && <span className="text-[11px] text-text-label">{sub}</span>}
-    </div>
+    </button>
   )
 }

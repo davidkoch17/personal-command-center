@@ -23,6 +23,7 @@ fields, never an exception.
 from __future__ import annotations
 
 import heapq
+import json
 import logging
 import os
 import re
@@ -41,8 +42,12 @@ from core.config import PROJECTS_PATH, VAULT_PATH
 logger = logging.getLogger(__name__)
 
 OVERVIEW_NAME = "_overview.md"
+# Optional JSON side files (written by Claude chat / the business model; read-only here).
+ROADMAP_NAME = "_roadmap.json"
+BP_SUMMARY_REL = "08_Strategie_Konzept/bp_summary.json"
 STALE_DAYS = 21
 STATUS_ORDER = {"active": 1, "waiting": 2, "paused": 3, "done": 4}
+STATUSES = tuple(STATUS_ORDER)
 
 # Patched in tests to point at a temporary projects folder.
 PROJECTS_ROOT: Path = PROJECTS_PATH
@@ -62,6 +67,8 @@ SECTION_EMOJI = {
     "📝": "notes",
     "📂": "files",
     "💬": "updates",
+    "🗺": "roadmap",
+    "📊": "plan",
 }
 
 _SKIP_DIR_NAMES = {"!old", "__pycache__", "node_modules"}
@@ -359,6 +366,12 @@ def parse_overview(text: str, folder: Path | None = None, today: date | None = N
         "updated": _iso(meta.get("updated")),
         "next_action": str(meta.get("next_action")).strip() if meta.get("next_action") else None,
         "review_by": _iso(meta.get("review_by")),
+        "decision": _str_or_none(meta.get("decision")),
+        "decision_due": _iso(meta.get("decision_due")),
+        "cash_balance": _float_or_none(meta.get("cash_balance")),
+        "cash_as_of": _iso(meta.get("cash_as_of")),
+        "cash_source": _str_or_none(meta.get("cash_source")),
+        "order": _int_or_none(meta.get("order")),
         "intro": _parse_intro(body),
         "sections_present": sorted(secs.keys()),
         "status_section": _parse_status(secs.get("status")),
@@ -367,8 +380,81 @@ def parse_overview(text: str, folder: Path | None = None, today: date | None = N
         "notes_md": _text(secs.get("notes")),
         "files_table": _parse_table(secs.get("files"), folder),
         "updates": _parse_updates(secs.get("updates")),
+        "roadmap_md": _text(secs.get("roadmap")),
+        "plan_md": _text(secs.get("plan")),
         "titles": {k: v["title"] for k, v in secs.items()},
     }
+
+
+def _str_or_none(value: Any) -> str | None:
+    text = str(value).strip() if value is not None else ""
+    return text or None
+
+
+def _float_or_none(value: Any) -> float | None:
+    """Numbers from YAML; also accepts "1.164,06" / "1164.06" strings."""
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    text = str(value).strip().replace("€", "").replace(" ", "")
+    if "," in text:  # German format: thousands "." and decimal ","
+        text = text.replace(".", "").replace(",", ".")
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
+def _read_json(path: Path) -> tuple[Any, str | None]:
+    """``(data, error)`` for an optional JSON side file. Missing → ``(None, None)``. Never raises."""
+    if not path.exists():
+        return None, None
+    try:
+        with path.open("r", encoding="utf-8-sig") as fh:
+            return json.load(fh), None
+    except (OSError, ValueError) as exc:
+        logger.warning("could not parse %s: %s", path, exc)
+        return None, f"{path.name}: {exc}"
+
+
+def parse_roadmap(data: Any) -> tuple[dict[str, Any] | None, str | None]:
+    """Validate the ``_roadmap.json`` shape loosely; unknown keys pass through."""
+    if data is None:
+        return None, None
+    if not isinstance(data, dict) or not isinstance(data.get("phases"), list):
+        return None, "_roadmap.json: expected an object with a \"phases\" list"
+    out = dict(data)
+    out["phases"] = [ph for ph in data["phases"] if isinstance(ph, dict) and ph.get("id")]
+    out["workstreams"] = [w for w in data.get("workstreams") or [] if isinstance(w, dict) and w.get("id")]
+    out["steps"] = [st for st in data.get("steps") or [] if isinstance(st, dict) and st.get("title")]
+    alt = data.get("alternative")
+    if isinstance(alt, dict):
+        out["alternative"] = {**alt, "steps": [st for st in alt.get("steps") or [] if isinstance(st, dict) and st.get("title")]}
+    else:
+        out["alternative"] = None
+    return out, None
+
+
+def parse_bp_summary(data: Any) -> tuple[dict[str, Any] | None, str | None]:
+    """Validate the ``bp_summary.json`` shape loosely (kpis / criteria lists)."""
+    if data is None:
+        return None, None
+    if not isinstance(data, dict) or not isinstance(data.get("kpis"), list):
+        return None, "bp_summary.json: expected an object with a \"kpis\" list"
+    out = dict(data)
+    out["kpis"] = [k for k in data["kpis"] if isinstance(k, dict) and k.get("id")]
+    out["criteria"] = [c for c in data.get("criteria") or [] if isinstance(c, dict) and c.get("label")]
+    return out, None
+
+
+def _int_or_none(value: Any) -> int | None:
+    if isinstance(value, bool):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
 
 
 def _read_text(path: Path) -> str:
@@ -456,6 +542,21 @@ def read_overview(project_id: str, today: date | None = None) -> dict[str, Any]:
         "overview_path": str(path),
         "overview_vault_path": _vault_rel(path),
     })
+    roadmap, roadmap_err = _read_json(folder / ROADMAP_NAME)
+    if roadmap_err is None:
+        roadmap, roadmap_err = parse_roadmap(roadmap)
+    bp, bp_err = _read_json(folder / BP_SUMMARY_REL)
+    if bp_err is None:
+        bp, bp_err = parse_bp_summary(bp)
+    model = folder / str(bp["model_file"]) if bp and bp.get("model_file") else None
+    data.update({
+        "roadmap": roadmap,
+        "roadmap_error": roadmap_err,
+        "bp_summary": bp,
+        "bp_summary_error": bp_err,
+        "bp_model_path": str(model) if model else None,
+        "bp_model_exists": bool(model and model.exists()),
+    })
     return data
 
 
@@ -478,6 +579,7 @@ def _card(project_id: str, today: date) -> dict[str, Any]:
         "next_action": ov["next_action"] or ov["status_section"]["next_action"],
         "updated": ov["updated"],
         "review_by": ov["review_by"],
+        "order": ov["order"],
         "open_count": len(unchecked) - waiting,
         "waiting_count": waiting,
         "last_activity": last,
@@ -634,3 +736,105 @@ def append_update(project_id: str, text: str, now: datetime | None = None) -> di
         return {"line": entry}
 
     return _mutate(project_id, apply, ts.date())
+
+
+# --------------------------------------------------------------------------- #
+# Frontmatter writes: status / order (projects page drag and drop)
+# --------------------------------------------------------------------------- #
+def _set_frontmatter_key(doc: _Doc, key: str, value: str) -> bool:
+    """Set ``key: value`` in the frontmatter (insert before the closing ``---`` if missing).
+
+    Returns True if a line changed. Raises if the file has no frontmatter.
+    """
+    lines = doc.lines
+    if not lines or lines[0].strip() != "---":
+        raise OverviewError("_overview.md has no frontmatter")
+    pattern = re.compile(rf"^{re.escape(key)}\s*:")
+    for i in range(1, len(lines)):
+        s = lines[i].strip()
+        if s == "---":
+            lines.insert(i, f"{key}: {value}{doc.newline}")
+            return True
+        if pattern.match(s):
+            ending = lines[i][len(lines[i].rstrip("\r\n")):] or doc.newline
+            new = f"{key}: {value}{ending}"
+            if lines[i] == new:
+                return False
+            lines[i] = new
+            return True
+    raise OverviewError("_overview.md frontmatter is not closed")
+
+
+def _clean_status(status: Any) -> str:
+    value = str(status or "").strip().lower()
+    if value not in STATUSES:
+        raise OverviewError(f"invalid status: {status!r} (one of {', '.join(STATUSES)})")
+    return value
+
+
+def _clean_order(order: Any) -> int:
+    value = _int_or_none(order)
+    if value is None:
+        raise OverviewError(f"invalid order: {order!r} (expected an integer)")
+    return value
+
+
+def set_meta(
+    project_id: str,
+    status: str | None = None,
+    order: int | None = None,
+    today: date | None = None,
+) -> dict[str, Any]:
+    """Change ``status`` and/or ``order`` in the frontmatter (+ ``updated``). Body untouched.
+
+    Same write rules as the other writers: re-read, change only those lines,
+    ``.bak`` first, atomic replace. Nothing is written if nothing changes.
+    """
+    fields: dict[str, str] = {}
+    if status is not None:
+        fields["status"] = _clean_status(status)
+    if order is not None:
+        fields["order"] = str(_clean_order(order))
+    if not fields:
+        raise OverviewError("nothing to change (status or order required)")
+    path = overview_path(project_id)
+    if not path.exists():
+        raise OverviewError(f"{path} does not exist")
+    current = parse_overview(_read_text(path))
+    if all(str(current.get(k)) == v for k, v in fields.items()):
+        return {"id": str(project_id), "status": current["status"], "order": current["order"], "changed": False}
+
+    def apply(doc: _Doc, _parsed: dict[str, Any]) -> dict[str, Any]:
+        for key, value in fields.items():
+            _set_frontmatter_key(doc, key, value)
+        return {"changed": True}
+
+    res = _mutate(project_id, apply, today)
+    logger.info("overview: %s set %s", project_id, fields)
+    return {
+        "id": str(project_id),
+        "status": fields.get("status", current["status"]),
+        "order": int(fields["order"]) if "order" in fields else current["order"],
+        **res,
+    }
+
+
+def reorder(items: list[dict[str, Any]], today: date | None = None) -> list[dict[str, Any]]:
+    """Apply one drag and drop on the projects page: ``[{id, order, status?}]``.
+
+    Everything is validated before the first file is touched; then each
+    project's ``_overview.md`` gets its own surgical frontmatter write.
+    """
+    if not items:
+        return []
+    for item in items:
+        if not item.get("id"):
+            raise OverviewError("reorder item without id")
+        project_dir(str(item["id"]))  # FileNotFoundError for unknown projects
+        _clean_order(item.get("order"))
+        if item.get("status") is not None:
+            _clean_status(item["status"])
+    return [
+        set_meta(str(i["id"]), status=i.get("status"), order=i.get("order"), today=today)
+        for i in items
+    ]

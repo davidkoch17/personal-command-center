@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "updated": "2026-11-28",
+  "status": "draft",
+  "model_file": "08_Strategie_Konzept/KE_Business_Plan_Model.xlsx",
+  "currency": "EUR",
+  "kpis": [
+    {"id": "contribution_car_month", "label": "Contribution per car per month", "unit": "EUR", "values": {"worst": 150, "base": 620, "best": 980}},
+    {"id": "payback_months", "label": "Payback", "unit": "months", "values": {"worst": 30, "base": 14, "best": 9}}
+  ],
+  "criteria": [
+    {"label": "Contribution per car above 500 € / month", "kpi": "contribution_car_month", "op": ">=", "threshold": 500},
+    {"label": "Payback within 18 months", "kpi": "payback_months", "op": "<=", "threshold": 18}
+  ]
+}

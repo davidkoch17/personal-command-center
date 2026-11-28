@@ -252,3 +252,124 @@ def test_writes_preserve_crlf(project: Path) -> None:
     after = path.read_bytes()
     assert b"\n" not in after.replace(b"\r\n", b"")
     assert after.replace("- 01.11. 08:00 – x\r\n".encode(), b"") == before
+
+
+# --- status / order frontmatter writes (projects page) ------------------------
+def test_set_meta_changes_only_frontmatter_lines(project: Path) -> None:
+    path = project / "_overview.md"
+    before = _read(path)
+    res = ov.set_meta("9", status="paused", order=20, today=TODAY)
+    assert (res["status"], res["order"], res["changed"]) == ("paused", 20, True)
+    after = _read(path)
+    assert sorted(_changed_lines(before, after)) == sorted([
+        "-status: active", "+status: paused",
+        "-updated: 2026-11-01", "+updated: 2026-11-15",
+        "+order: 20",  # missing key is inserted before the closing ---
+    ])
+    assert after.split("\n---\n", 1)[1] == before.split("\n---\n", 1)[1]  # body untouched
+    assert _read(project / "_overview.md.bak") == before
+    # Changing order again rewrites only that line; same values write nothing.
+    ov.set_meta("9", order=30, today=TODAY)
+    assert _changed_lines(after, _read(path)) == ["-order: 20", "+order: 30"]
+    assert ov.set_meta("9", status="paused", order=30, today=TODAY)["changed"] is False
+    assert ov.read_overview("9")["order"] == 30
+
+
+def test_set_meta_validates(project: Path) -> None:
+    with pytest.raises(ov.OverviewError):
+        ov.set_meta("9", status="someday")
+    with pytest.raises(ov.OverviewError):
+        ov.set_meta("9", order="x")  # type: ignore[arg-type]
+    with pytest.raises(ov.OverviewError):
+        ov.set_meta("9")
+
+
+def test_reorder_endpoint(project: Path) -> None:
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from backend.api import projects as projects_api
+
+    other = project.parent / "3 - Zweites"
+    other.mkdir()
+    (other / "_overview.md").write_text(SAMPLE.replace("Beispielprojekt", "Zweites"), encoding="utf-8", newline="")
+    app = FastAPI()
+    app.include_router(projects_api.router, prefix="/api/projects")
+    client = TestClient(app)
+
+    r = client.post("/api/projects/reorder", json=[{"id": "9", "order": 10}, {"id": "3", "order": 20, "status": "waiting"}])
+    assert r.status_code == 200
+    assert ov.read_overview("9")["order"] == 10 and ov.read_overview("9")["status"] == "active"
+    assert (ov.read_overview("3")["order"], ov.read_overview("3")["status"]) == (20, "waiting")
+
+    before = _read(project / "_overview.md")
+    bad = client.post("/api/projects/reorder", json=[{"id": "9", "order": 50}, {"id": "3", "order": 60, "status": "nope"}])
+    assert bad.status_code == 400
+    assert _read(project / "_overview.md") == before  # validated before any write
+    assert client.post("/api/projects/reorder", json=[{"id": "42", "order": 10}]).status_code == 404
+
+    r = client.patch("/api/projects/9", json={"status": "done"})
+    assert r.status_code == 200 and ov.read_overview("9")["status"] == "done"
+    assert client.patch("/api/projects/9", json={"status": "later"}).status_code == 400
+
+
+# --- decision / cash frontmatter, _roadmap.json, bp_summary.json --------------
+FIXTURES = Path(__file__).parent / "fixtures" / "project_side_files"
+
+
+def test_decision_and_cash_frontmatter(project: Path) -> None:
+    path = project / "_overview.md"
+    text = _read(path).replace(
+        "review_by: 2026-11-10\n",
+        "review_by: 2026-11-10\ndecision: January test or wind-down\ndecision_due: 2026-12-06\n"
+        "cash_balance: 1164.06\ncash_as_of: 2026-11-28\ncash_source: Finom business account\n",
+    )
+    path.write_text(text, encoding="utf-8", newline="")
+    ov_ = ov.read_overview("9")
+    assert ov_["decision"] == "January test or wind-down"
+    assert ov_["decision_due"] == "2026-12-06"
+    assert ov_["cash_balance"] == pytest.approx(1164.06)
+    assert (ov_["cash_as_of"], ov_["cash_source"]) == ("2026-11-28", "Finom business account")
+    # German-format string also works; missing keys are None.
+    assert ov._float_or_none("1.164,06 €") == pytest.approx(1164.06)
+    path.write_text(SAMPLE, encoding="utf-8", newline="")
+    ov_ = ov.read_overview("9")
+    assert ov_["decision"] is None and ov_["cash_balance"] is None
+
+
+def test_roadmap_json_valid_invalid_missing(project: Path) -> None:
+    data = ov.read_overview("9")
+    assert data["roadmap"] is None and data["roadmap_error"] is None  # missing
+
+    (project / "_roadmap.json").write_text((FIXTURES / "_roadmap.json").read_text(encoding="utf-8"), encoding="utf-8")
+    rm = ov.read_overview("9")["roadmap"]
+    assert [p["id"] for p in rm["phases"]] == ["P0", "P1", "P2"]
+    assert rm["phases"][1]["gate"] == "Go / no-go"
+    assert [w["id"] for w in rm["workstreams"]] == ["company", "finance"]
+    assert len(rm["steps"]) == 5  # the step without a title is dropped
+    assert rm["alternative"]["title"] == "Wind-down (if no-go)" and len(rm["alternative"]["steps"]) == 1
+
+    (project / "_roadmap.json").write_text("{ not json", encoding="utf-8")
+    data = ov.read_overview("9")
+    assert data["roadmap"] is None and data["roadmap_error"].startswith("_roadmap.json")
+
+    (project / "_roadmap.json").write_text('{"version": 1}', encoding="utf-8")
+    data = ov.read_overview("9")
+    assert data["roadmap"] is None and "phases" in data["roadmap_error"]
+
+
+def test_bp_summary_json(project: Path) -> None:
+    data = ov.read_overview("9")
+    assert data["bp_summary"] is None and data["bp_summary_error"] is None
+    target = project / "08_Strategie_Konzept"
+    target.mkdir()
+    (target / "bp_summary.json").write_text((FIXTURES / "bp_summary.json").read_text(encoding="utf-8"), encoding="utf-8")
+    data = ov.read_overview("9")
+    bp = data["bp_summary"]
+    assert bp["status"] == "draft" and bp["currency"] == "EUR"
+    assert bp["kpis"][0]["values"] == {"worst": 150, "base": 620, "best": 980}
+    assert bp["criteria"][1]["op"] == "<="
+    assert data["bp_model_path"].endswith("KE_Business_Plan_Model.xlsx") and data["bp_model_exists"] is False
+    (target / "bp_summary.json").write_text("[]", encoding="utf-8")
+    data = ov.read_overview("9")
+    assert data["bp_summary"] is None and "kpis" in data["bp_summary_error"]

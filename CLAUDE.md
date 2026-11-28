@@ -45,7 +45,7 @@ Local Streamlit dashboard for David. Reads his Obsidian vault from OneDrive; ren
 
 ### 2a. Dashboard-Ansichten
 - `/todos`: "working session" (alle `session: true`) und "all to-dos" (alles Offene), jeweils "by priority" (Blöcke P1–P3, darin nach Projekt) oder "by project" (Blöcke in Ordnerreihenfolge, darin nach Priorität). Wahl wird im Browser gemerkt.
-- `/projects/<Nr>`: Abschnitt "to-dos" direkt unter Status mit allen Tasks `project == Ordner` (gleiche Karte, gleiches Drag & Drop, gleicher Query-Key → sofort synchron). Neue Tasks dort bekommen das Projekt automatisch. Projektkarten zeigen "x open · y this weekend".
+- `/projects/<Nr>`: Reihenfolge Status → To-dos (Stern/`session: true` oben als "working on now · starred", Rest darunter) → Roadmap → Business plan → Notes → Activity/Files → Where → Updates. Handover-Log und ✅-Liste werden auf der Projektseite nicht mehr angezeigt (bleiben in den Dateien). Abschnitt "to-dos" direkt unter Status mit allen Tasks `project == Ordner` (gleiche Karte, gleiches Drag & Drop, gleicher Query-Key → sofort synchron). Neue Tasks dort bekommen das Projekt automatisch. Projektkarten zeigen "x open · y this weekend".
 - Drag & Drop (`@dnd-kit`, Maus/Touch über den Griff/Tastatur): innerhalb eines Blocks ändert sich `order`, in einen anderen Block zusätzlich `priority` bzw. `project`. Ein Drop = ein `POST /api/todos/reorder` mit `[{id, order, priority?, project?}]`; nur der Zielblock wird in 10er-Schritten neu nummeriert, und es werden nur Tasks gesendet, deren Werte sich ändern.
 - Die `## ✅`-Checkboxen in `_overview.md` bleiben die erzählende Übersicht und werden nicht mit `todos.json` synchronisiert. Quelle der Wahrheit für To-dos ist `todos.json`.
 
@@ -74,7 +74,8 @@ Local Streamlit dashboard for David. Reads his Obsidian vault from OneDrive; ren
 - Code: `modules/projects/overview.py` (Parser + Schreibfunktionen), API in `backend/api/projects.py`, Tests `python -m pytest tests/test_project_overview.py`.
 
 ### 2. Format
-- YAML-Frontmatter: `project`, `status` (`active` | `waiting` | `paused` | `done`), `updated` (YYYY-MM-DD), `next_action`, `review_by` (YYYY-MM-DD).
+- YAML-Frontmatter: `project`, `status` (`active` | `waiting` | `paused` | `done`), `updated` (YYYY-MM-DD), `next_action`, `review_by` (YYYY-MM-DD), optional `order` (Integer, Schritte von 10).
+- `order` = Position der Projektkarte innerhalb ihres Status-Abschnitts auf `/projects` (kleiner zuerst). Fehlt `order`, kommt das Projekt nach den sortierten, nach Ordnernummer. Das Dashboard legt den Key beim ersten Drag & Drop in einem Abschnitt an.
 - Abschnitte werden am Emoji in der `##`-Überschrift erkannt (Text daneben ist frei):
   - `## 🧭` Status — Freitext mit `**Was gerade läuft:**` und `**Nächste Aktion:**`.
   - `## ✅` Offen — `- [ ]` / `- [x]`, gruppiert unter fetten Zeilen `**Gruppe**`. ⏳ im Text = wartet auf jemanden.
@@ -82,11 +83,50 @@ Local Streamlit dashboard for David. Reads his Obsidian vault from OneDrive; ren
   - `## 📝` Notizen & Entscheidungen — Freitext/Bullets (wird als Markdown gerendert).
   - `## 📂` Wo liegt was — Markdown-Tabelle; erste Spalte = Pfad relativ zum Projektordner (in Backticks), dann klickbar.
   - `## 💬` Updates — Eingangskorb: HTML-Kommentar, darunter freie Zeilen.
+  - `## 🗺` Roadmap (optional) — verschachtelte Checkliste: oberste Ebene `- [ ] **Phase** — Zeitraum` = Phase, eingerückte `- [ ]` = Schritte. Panel "roadmap" auf der Projektseite (Phasen mit Fortschritt, aufklappbar; `frontend/src/components/projects/roadmap-panel.tsx`).
+  - `## 📊` Business plan (optional) — Markdown, wird als Panel "business plan" gerendert.
 - Ein Abschnitt endet an der nächsten Überschrift oder an einer `---`-Linie (Footer). Fehlende Abschnitte/Datei = leer, kein Fehler.
 - Dashboard-Flags: `stale` = letzte Aktivität UND neueste Dateiänderung älter als 21 Tage; `review_due` = `review_by` ≤ heute.
+- Optionale Frontmatter-Keys für den Kopf der Projektseite:
+  - `decision` (Text) + `decision_due` (YYYY-MM-DD) → Chip "decision · due DD.MM." und Kasten "open decision".
+  - `cash_balance` (Zahl, z. B. `1164.06`), `cash_as_of` (YYYY-MM-DD), `cash_source` (Text, Tooltip) → Chip "Cash 1.164,06 € · as of DD.MM.". Keine Kontonummern/IBANs.
+
+### 2a. Projektseite (`/projects/<id>`), gleiche Reihenfolge für alle Projekte
+1. Kopf: Name, Intro, Status-Pill, Chips (Phase "N of M · Titel" = erste nicht fertige Roadmap-Phase, Decision, Cash, die nächsten 3 datierten offenen To-dos des Projekts; überfällig rot).
+2. Fokus-Zeile: links "working on now" = Stern-To-dos (`session: true`), rechts "next action" + "open decision".
+3. Roadmap: `_roadmap.json` → Swimlane-Ansicht; sonst `## 🗺` → Listenansicht; sonst nichts.
+4. Business plan: `08_Strategie_Konzept/bp_summary.json` → KPI-Ansicht; sonst `## 📊` als Markdown; sonst nichts.
+5. "other to-dos" (ohne Stern), 6. "notes and decisions" (`## 📝`), 7. "archive" (zugeklappt, pro Projekt gemerkt): Aktivität, geänderte Dateien, Wo liegt was, Updates.
+- Handover-Log und die ✅-Checkliste werden auf der Seite nicht angezeigt (Dateien bleiben unverändert). Keine Emojis in der UI.
+
+### 2b. Datenvertrag A – `_roadmap.json` im Projektordner (schreibt Chat-Claude, Dashboard liest nur)
+```json
+{ "version": 1, "updated": "YYYY-MM-DD",
+  "phases": [ {"id": "P0", "title": "Foundation", "timing": "2025–2026", "gate": "optional, z. B. Go / no-go"} ],
+  "workstreams": [ {"id": "company", "title": "Company and compliance"} ],
+  "steps": [ {"id": "s-001", "title": "...", "phase": "P1", "workstream": "finance",
+              "status": "done|in_progress|open|blocked|skipped", "due": "YYYY-MM-DD|null",
+              "todo_id": "id in todos.json|null", "notes": "markdown|null"} ],
+  "alternative": {"title": "Wind-down (if no-go)", "steps": [ gleiche Form, phase/workstream dürfen null sein ]} }
+```
+- Aktuelle Phase = erste Phase mit einem nicht erledigten Schritt (`done` und `skipped` zählen als erledigt).
+- Backend: `read_overview()` liefert `roadmap` (geprüftes JSON oder `null`) und `roadmap_error` (Text bei ungültigem JSON); wirft nie. Einträge ohne `id` (Phasen/Workstreams) oder ohne `title` (Schritte) werden ignoriert.
+
+### 2c. Datenvertrag B – `08_Strategie_Konzept/bp_summary.json` (schreibt das Business-Modell, Dashboard liest nur)
+```json
+{ "version": 1, "updated": "YYYY-MM-DD", "status": "draft|reviewed",
+  "model_file": "08_Strategie_Konzept/KE_Business_Plan_Model.xlsx", "currency": "EUR",
+  "kpis": [ {"id": "contribution_car_month", "label": "Contribution per car per month", "unit": "EUR|h|months|%",
+             "values": {"worst": 0, "base": 0, "best": 0}} ],
+  "criteria": [ {"label": "Contribution per car above 500 € / month", "kpi": "contribution_car_month", "op": ">=", "threshold": 500} ] }
+```
+- Anzeige: Szenario-Umschalter (Standard base), bis zu 4 KPI-Kacheln, Kriterien mit erfüllt/nicht erfüllt, Status-Badge (draft = gelb, reviewed = grün), Quelle mit klickbarer `model_file`. Jedes Projekt darf die Datei haben.
+- Backend: `bp_summary`, `bp_summary_error`, `bp_model_path`, `bp_model_exists`. Tests: `tests/test_project_overview.py` mit Fixtures in `tests/fixtures/project_side_files/` (nie in den Vault schreiben).
 
 ### 3. Schreibregeln
-- Das Dashboard schreibt nur zwei Dinge: einen Haken unter ✅ umschalten und eine Zeile `- DD.MM. HH:MM – <Text>` unter 💬 anhängen. Jedes Mal: Datei frisch lesen → genau eine Zeile ändern → `updated` im Frontmatter setzen → `_overview.md.bak` anlegen → atomar schreiben (temp + replace). Zeilenenden bleiben erhalten.
+- Das Dashboard schreibt nur drei Dinge: einen Haken unter ✅ umschalten, eine Zeile `- DD.MM. HH:MM – <Text>` unter 💬 anhängen, und `status` / `order` im Frontmatter setzen (Status-Pill auf Karte und Projektseite, Drag & Drop auf `/projects`). Jedes Mal: Datei frisch lesen → nur diese Zeile(n) ändern (fehlender `order`-Key wird vor dem schließenden `---` eingefügt) → `updated` im Frontmatter setzen → `_overview.md.bak` anlegen → atomar schreiben (temp + replace). Der Body wird dabei nie angefasst; Zeilenenden bleiben erhalten.
+- API: `PATCH /api/projects/{id}` mit `{status?, order?}`, `POST /api/projects/reorder` mit `[{id, order, status?}]` (alles wird vor dem ersten Schreiben validiert; `status` nur `active` | `waiting` | `paused` | `done`, sonst 400). Code: `set_meta` / `reorder` in `modules/projects/overview.py`.
+- `/projects`: Abschnitte Active, Waiting, Paused, Done (Done zugeklappt); die vier Kacheln oben filtern (`?filter=active|open|review_due|stale`, eine gleichzeitig, Drag & Drop ist dann aus). Zahlen auf Karten und "Open Items" kommen aus `todos.json`, nicht aus den ✅-Checkboxen.
 - Claude schreibt die Dateien nur mit Python-I/O (nie Edit/Write-Tool, siehe Vault I/O rules), mit `.bak` vorher, frisch gelesen und gezielt geändert, nie aus einer alten Kopie.
 - Davids Formulierungen nicht umschreiben; keine IBANs, Ausweis- oder Kontonummern.
 

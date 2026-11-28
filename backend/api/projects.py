@@ -128,6 +128,18 @@ class OverviewUpdateRequest(BaseModel):
     text: str
 
 
+class ProjectMetaRequest(BaseModel):
+    """Frontmatter fields the projects page may change."""
+    status: str | None = None
+    order: int | None = None
+
+
+class ProjectReorderItem(BaseModel):
+    id: str
+    order: int
+    status: str | None = None
+
+
 class HandoverEntryRequest(BaseModel):
     """A note for ``_handover.md``; ``to`` defaults to this project's own name."""
     text: str
@@ -153,12 +165,24 @@ def list_project_overviews() -> list[dict]:
         c = counts.get(card["folder"], {})
         card["todo_open"] = c.get("open", 0)
         card["todo_session"] = c.get("session", 0)
+        card["todo_waiting"] = c.get("waiting", 0)
         try:
             card["handover_latest"] = handover.latest(card["id"])
         except Exception:
             logger.warning("could not read handover of %s", card["folder"], exc_info=True)
             card["handover_latest"] = None
     return cards
+
+
+@router.post("/reorder")
+def reorder_projects(items: list[ProjectReorderItem]) -> dict:
+    """One drag and drop: new ``order`` (and ``status`` when moved to another section)."""
+    try:
+        return {"updated": overview.reorder([i.model_dump(exclude_none=True) for i in items])}
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except overview.OverviewError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @router.get("/handovers/inbox")
@@ -263,6 +287,17 @@ def project_overview(project_id: str) -> dict:
         raise HTTPException(status_code=404, detail=str(exc))
     data["recent_files"] = overview.recent_files(project_id, limit=15)
     return data
+
+
+@router.patch("/{project_id}")
+def patch_project(project_id: str, req: ProjectMetaRequest) -> dict:
+    """Change ``status`` / ``order`` in the frontmatter of ``_overview.md`` (body untouched)."""
+    try:
+        return overview.set_meta(project_id, status=req.status, order=req.order)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except overview.OverviewError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @router.post("/{project_id}/toggle")

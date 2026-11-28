@@ -387,15 +387,17 @@ def query(
 
 
 def counts_by_project() -> dict[str, dict[str, int]]:
-    """``{folder: {"open": n, "session": m}}`` over tasks that are not done."""
+    """``{folder: {"open": n, "session": m, "waiting": w}}`` over tasks that are not done."""
     out: dict[str, dict[str, int]] = {}
     for t in with_defaults(load()["tasks"]):
         if t.get("status") == "done":
             continue
-        c = out.setdefault(t["project"], {"open": 0, "session": 0})
+        c = out.setdefault(t["project"], {"open": 0, "session": 0, "waiting": 0})
         c["open"] += 1
         if t.get("session"):
             c["session"] += 1
+        if t.get("status") == "waiting":
+            c["waiting"] += 1
     return out
 
 
