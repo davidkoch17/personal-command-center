@@ -188,9 +188,80 @@ def test_settings_and_meta_defaults(setup) -> None:
     assert meta["9 - K&E Mobility"]["weekly_target_h"] == 5
     out = store.update_settings({"idle_prompt_minutes": 120, "project_meta": {"4": {"weekly_target_h": 4, "color": "#123456", "default_mode": "admin"}}})
     assert out["idle_prompt_minutes"] == 120
-    assert out["project_meta"]["4 - Career"] == {"default_mode": "admin", "weekly_target_h": 4, "color": "#123456"}
+    career = out["project_meta"]["4 - Career"]
+    assert {k: career[k] for k in ("default_mode", "weekly_target_h", "color")} == {"default_mode": "admin", "weekly_target_h": 4, "color": "#123456"}
     with pytest.raises(store.TimeError):
         store.update_settings({"project_meta": {"4": {"default_mode": "deep"}}})
+
+
+def test_monthly_goal_auto_override_and_reset(setup) -> None:
+    path, _ = setup
+    meta = store.settings()["project_meta"]["9 - K&E Mobility"]
+    assert meta["monthly_auto"] is True and meta["monthly_goal_h"] == 21.5  # 5 h × 4.3
+    out = store.update_settings({"project_meta": {"9": {"monthly_target_h": 30}}})
+    k = out["project_meta"]["9 - K&E Mobility"]
+    assert (k["monthly_auto"], k["monthly_goal_h"], k["monthly_target_h"]) == (False, 30.0, 30)
+    out = store.update_settings({"project_meta": {"9": {"weekly_target_h": 6.3}}})  # 0.5 h steps
+    assert out["project_meta"]["9 - K&E Mobility"]["weekly_target_h"] == 6.5
+    assert out["project_meta"]["9 - K&E Mobility"]["monthly_goal_h"] == 30.0  # fixed stays fixed
+    out = store.update_settings({"project_meta": {"9": {"monthly_target_h": "auto"}}})
+    k = out["project_meta"]["9 - K&E Mobility"]
+    assert k["monthly_auto"] is True and k["monthly_goal_h"] == 28.0  # 6.5 × 4.3 = 27.95
+    stored = _read(path)["settings"]["project_meta"]["9 - K&E Mobility"]
+    assert stored["monthly_target_h"] is None and "monthly_goal_h" not in stored  # derived, never stored
+    with pytest.raises(store.TimeError):
+        store.update_settings({"project_meta": {"9": {"monthly_target_h": -1}}})
+
+
+def test_overall_goals_auto_and_fixed(setup) -> None:
+    g = store.settings()["goals"]
+    # Default meta sums: weekly 5 + 3 + 3 + 1 + 2 = 14 h, monthly 14 × 4.3 (per project, rounded).
+    assert g["weekly_auto"] and g["weekly_total_effective_h"] == 14
+    assert g["monthly_auto"] and g["monthly_total_effective_h"] == 60.2
+    assert g["forward_pct_target"] == 70
+    g = store.update_settings({"goals": {"weekly_total_h": 20, "forward_pct_target": 80}})["goals"]
+    assert (g["weekly_auto"], g["weekly_total_effective_h"], g["forward_pct_target"]) == (False, 20.0, 80.0)
+    g = store.update_settings({"goals": {"weekly_total_h": "auto"}})["goals"]
+    assert g["weekly_auto"] and g["weekly_total_effective_h"] == 14
+    with pytest.raises(store.TimeError):
+        store.update_settings({"goals": {"forward_pct_target": 120}})
+
+
+def test_goal_pace_status(setup) -> None:
+    # Saturday 2026-11-28 21:40 → 84.3 % of the week (Mon–Sun) has passed.
+    store.add_session({"project": "9", "start": "2026-11-23T09:00", "end": "2026-11-23T13:00"})  # 4 h
+    store.add_session({"project": "4", "start": "2026-11-24T09:00", "end": "2026-11-24T12:00"})  # 3 h
+    store.add_session({"project": "5", "mode": "admin", "start": "2026-11-25T09:00", "end": "2026-11-25T10:00"})
+    gp = stats.goals_progress()
+    assert abs(gp["week"]["elapsed_share"] - (5 * 24 + 21 + 40 / 60) / 168) < 1e-3
+    items = {i["project"]: i for i in gp["week"]["items"]}
+    assert items["9 - K&E Mobility"]["status"] == "behind"  # 4 h < 5 h × 0.843
+    assert items["4 - Career"]["status"] == "reached"
+    assert items["5 - Personal Admin"]["status"] == "none"  # goal 0 = no goal
+    assert items["9 - K&E Mobility"]["behind_h"] == pytest.approx(0.22, abs=0.01)
+    store.add_session({"project": "9", "start": "2026-11-26T09:00", "end": "2026-11-26T09:30"})
+    items = {i["project"]: i for i in stats.goals_progress()["week"]["items"]}
+    assert items["9 - K&E Mobility"]["status"] == "on_track"  # 4.5 h ≥ 4.22 h expected
+    month = {i["project"]: i for i in stats.goals_progress()["month"]["items"]}
+    assert month["9 - K&E Mobility"]["target_h"] == 21.5 and month["9 - K&E Mobility"]["status"] == "behind"
+    assert stats.elapsed_share(date(2026, 11, 1), date(2026, 11, 30), datetime(2026, 12, 1, tzinfo=TZ)) == 1.0
+    assert stats.elapsed_share(date(2026, 12, 1), date(2026, 12, 31)) == 0.0
+
+
+def test_migrate_goals_adds_fields_with_backup(setup) -> None:
+    path, _ = setup
+    old = {"version": 1, "updated": "2026-11-28", "active": None, "custom": "keep",
+           "settings": {"idle_prompt_minutes": 180, "week_starts": "monday",
+                        "project_meta": {"9 - K&E Mobility": {"default_mode": "forward", "weekly_target_h": 5}}},
+           "sessions": []}
+    path.write_text(json.dumps(old, indent=2) + "\n", encoding="utf-8")
+    assert store.migrate_goals() is True
+    doc = _read(path)
+    assert doc["settings"]["goals"] == {"weekly_total_h": None, "monthly_total_h": None, "forward_pct_target": 70}
+    assert doc["settings"]["project_meta"]["9 - K&E Mobility"]["monthly_target_h"] is None
+    assert doc["custom"] == "keep"
+    assert list(path.parent.glob("time_log.json.bak-*"))
+    assert store.migrate_goals() is False  # nothing left to do
 
 
 def test_api_round_trip(setup) -> None:
@@ -213,4 +284,8 @@ def test_api_round_trip(setup) -> None:
     assert c.get("/api/time/summary", params={"range": "month", "ref": "2026-11-28"}).json()["total_h"] == 0.7
     assert c.get("/api/time/summary", params={"range": "decade"}).status_code == 400
     assert c.post("/api/time/pause").status_code == 400  # nothing running
+    assert c.patch("/api/time/settings", json={"project_meta": {"9": {"monthly_target_h": 25}}}).status_code == 200
+    gp = c.get("/api/time/goals").json()
+    assert [i for i in gp["month"]["items"] if i["project"] == "9 - K&E Mobility"][0]["target_h"] == 25
+    assert c.patch("/api/time/settings", json={"project_meta": {"9": {"monthly_target_h": "auto"}}}).json()["project_meta"]["9 - K&E Mobility"]["monthly_auto"] is True
     assert c.delete(f"/api/time/sessions/{s['id']}").status_code == 200

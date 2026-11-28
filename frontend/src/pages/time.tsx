@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react"
-import { ChevronLeft, ChevronRight, Settings2 } from "lucide-react"
+import { Link } from "react-router-dom"
+import { ChevronLeft, ChevronRight, Target } from "lucide-react"
 import {
   Bar,
   BarChart,
@@ -13,16 +14,16 @@ import {
   YAxis,
 } from "recharts"
 import { Panel } from "@/components/ui/panel"
-import { Button } from "@/components/ui/button"
 import { Toggle } from "@/components/ui/toggle"
 import { Skeleton } from "@/components/ui/skeleton"
 import { EmptyState } from "@/components/ui/empty-state"
 import { AXIS_PROPS, CHART_COLORS, GRID_PROPS } from "@/components/charts/theme"
 import { SessionsTable } from "@/components/time/sessions-table"
-import { TimeSettingsDialog } from "@/components/time/settings-dialog"
+import { GOAL_TONE, GoalBar, h1 } from "@/components/time/goal-bar"
 import {
   fmtHours,
   projectName,
+  useTimeGoals,
   useTimeKpis,
   useTimeSettings,
   useTimeSummary,
@@ -81,6 +82,76 @@ function KpiCard({ title, help, week, month }: { title: string; help?: string; w
 const pct = (v: number | null) => (v === null ? "–" : `${Math.round(v)} %`)
 const top = (b: KpiBlock) => (b.top_project ? `${projectName(b.top_project.project)} · ${fmtHours(b.top_project.hours)}` : "–")
 
+/** Goal vs. actual per project for this week or this month (pace colours, tick = expected by now). */
+function GoalsPanel({
+  period,
+  onPeriod,
+  data,
+  color,
+}: {
+  period: "week" | "month"
+  onPeriod: (p: "week" | "month") => void
+  data: ReturnType<typeof useTimeGoals>["data"]
+  color: (p: string) => string
+}) {
+  const block = data?.[period]
+  const items = (block?.items ?? []).filter((t) => t.target_h > 0 || t.actual_h > 0)
+  const withGoal = items.filter((t) => t.target_h > 0)
+  return (
+    <Panel
+      title="target vs. actual"
+      meta={
+        <span className="flex items-center gap-2">
+          {block && <span>{block.days_left} day(s) left</span>}
+          <Toggle<"week" | "month">
+            value={period}
+            onChange={onPeriod}
+            options={[
+              { value: "week", label: "Week" },
+              { value: "month", label: "Month" },
+            ]}
+          />
+        </span>
+      }
+    >
+      {!block ? (
+        <Skeleton className="h-24" />
+      ) : withGoal.length === 0 && items.length === 0 ? (
+        <EmptyState message="no goals set yet — Edit goals (top right) sets them in Settings" />
+      ) : (
+        <div className="space-y-3">
+          <ul className="space-y-2">
+            {items.map((t) => (
+              <li key={t.project} className="grid grid-cols-[minmax(0,12rem)_1fr] items-center gap-3 text-sm">
+                <span className="flex min-w-0 items-center gap-1.5 truncate text-text">
+                  <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: color(t.project) }} />
+                  {projectName(t.project)}
+                </span>
+                {t.target_h > 0 ? (
+                  <GoalBar actual={t.actual_h} goal={t.target_h} status={t.status} expected={t.expected_h} />
+                ) : (
+                  <span className="flex items-center gap-2">
+                    <span className="h-1.5 flex-1 rounded-full bg-text-label/30" />
+                    <span className="font-mono text-xs tabular-nums text-text-label">{h1(t.actual_h)} h · no goal</span>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+          <p className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-text-label">
+            {(["reached", "on_track", "behind", "none"] as const).map((st) => (
+              <span key={st} className="inline-flex items-center gap-1">
+                <span className={cn("h-2 w-2 rounded-full", GOAL_TONE[st].bar)} /> {GOAL_TONE[st].label}
+              </span>
+            ))}
+            <span>· tick = where you should be by now</span>
+          </p>
+        </div>
+      )}
+    </Panel>
+  )
+}
+
 /**
  * /time — where the time goes: per project, and how much of it is Forward
  * (learning, getting better, real project work) vs. Admin. KPI row always
@@ -92,8 +163,8 @@ export function TimePage() {
   const [range, setRange] = useState<TimeRange>("week")
   const [ref, setRef] = useState(() => isoDay(new Date()))
   const { data: s, isLoading } = useTimeSummary(range, ref)
-  const week = useTimeSummary("week")
-  const [settingsOpen, setSettingsOpen] = useState(false)
+  const goals = useTimeGoals()
+  const [goalPeriod, setGoalPeriod] = useState<"week" | "month">("week")
   const meta = settings.data?.project_meta ?? s?.project_meta ?? {}
   const projects = Object.keys(meta)
   const color = (p: string) => meta[p]?.color ?? "#999"
@@ -116,9 +187,12 @@ export function TimePage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="page-title">time</h1>
-        <Button variant="secondary" size="sm" onClick={() => setSettingsOpen(true)}>
-          <Settings2 className="mr-1.5 h-3.5 w-3.5" /> Settings
-        </Button>
+        <Link
+          to="/settings#time-goals"
+          className="inline-flex items-center gap-1.5 rounded border border-border px-3 py-1.5 text-xs text-text hover:border-border-focus"
+        >
+          <Target className="h-3.5 w-3.5" /> Edit goals
+        </Link>
       </div>
 
       {/* KPI row: always this week and this month */}
@@ -130,12 +204,16 @@ export function TimePage() {
             title="Time spent"
             week={
               <>
-                {fmtHours(k.week.hours)} <span className="text-sm font-normal text-text-label">this week</span>
+                {h1(k.week.hours)}
+                <span className="text-base font-normal text-text-label"> / {h1(k.goals.weekly_total_effective_h)} h</span>{" "}
+                <span className="text-sm font-normal text-text-label">this week</span>
               </>
             }
             month={
               <span className="flex flex-col">
-                <span>{fmtHours(k.month.hours)} this month</span>
+                <span>
+                  {h1(k.month.hours)} / {h1(k.goals.monthly_total_effective_h)} h this month
+                </span>
                 <span className="text-xs">
                   <Delta now={k.week.hours} prev={k.prev_week.hours} unit=" h" label="last week" /> ·{" "}
                   <Delta now={k.month.hours} prev={k.prev_month.hours} unit=" h" label="last month" />
@@ -148,12 +226,18 @@ export function TimePage() {
             help="Learning, getting better, real project work. Excludes admin."
             week={
               <>
-                {pct(k.week.forward_pct)} <span className="text-sm font-normal text-text-label">this week</span>
+                <span className={cn(k.week.forward_pct !== null && (k.week.forward_pct >= k.goals.forward_pct_target ? "text-success" : "text-warning"))}>
+                  {pct(k.week.forward_pct)}
+                </span>
+                <span className="text-base font-normal text-text-label"> / {Math.round(k.goals.forward_pct_target)} %</span>{" "}
+                <span className="text-sm font-normal text-text-label">this week</span>
               </>
             }
             month={
               <span className="flex flex-col">
-                <span>{pct(k.month.forward_pct)} this month</span>
+                <span>
+                  {pct(k.month.forward_pct)} this month <span className="text-text-label">· goal {Math.round(k.goals.forward_pct_target)} %</span>
+                </span>
                 <span className="text-xs">
                   <Delta now={k.week.forward_pct} prev={k.prev_week.forward_pct} unit=" pp" label="last week" /> ·{" "}
                   <Delta now={k.month.forward_pct} prev={k.prev_month.forward_pct} unit=" pp" label="last month" />
@@ -169,40 +253,8 @@ export function TimePage() {
         </div>
       )}
 
-      {/* Target vs. actual, this week */}
-      <Panel title="target vs. actual · this week" meta={week.data ? `${week.data.targets.days_left} day(s) left` : undefined}>
-        {!week.data ? (
-          <Skeleton className="h-24" />
-        ) : week.data.targets.items.filter((t) => t.target_h > 0).length === 0 ? (
-          <EmptyState message="no weekly targets set — add them in Settings" />
-        ) : (
-          <ul className="space-y-2">
-            {week.data.targets.items
-              .filter((t) => t.target_h > 0)
-              .map((t) => {
-                const share = Math.min(100, (t.actual_h / t.target_h) * 100)
-                const behind = !t.reached && share < 50 && week.data!.targets.days_left < 2
-                return (
-                  <li key={t.project} className="grid grid-cols-[minmax(0,12rem)_1fr_auto] items-center gap-3 text-sm">
-                    <span className="flex min-w-0 items-center gap-1.5 truncate text-text">
-                      <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: color(t.project) }} />
-                      {projectName(t.project)}
-                    </span>
-                    <span className="h-2.5 overflow-hidden rounded-full bg-border">
-                      <span
-                        className={cn("block h-full rounded-full", t.reached ? "bg-success" : behind ? "bg-warning" : "bg-accent")}
-                        style={{ width: `${share}%` }}
-                      />
-                    </span>
-                    <span className={cn("w-28 text-right font-mono text-xs tabular-nums", t.reached ? "text-success" : behind ? "text-warning" : "text-text-secondary")}>
-                      {t.actual_h.toFixed(1)} / {t.target_h} h
-                    </span>
-                  </li>
-                )
-              })}
-          </ul>
-        )}
-      </Panel>
+      {/* Target vs. actual: this week or this month, coloured by pace */}
+      <GoalsPanel period={goalPeriod} onPeriod={setGoalPeriod} data={goals.data} color={color} />
 
       {/* Charts with their own range switch */}
       <div className="flex flex-wrap items-center gap-2">
@@ -334,7 +386,6 @@ export function TimePage() {
       )}
 
       <SessionsTable projects={projects} meta={meta} />
-      <TimeSettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </div>
   )
 }

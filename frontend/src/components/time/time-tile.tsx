@@ -1,5 +1,7 @@
 import { Link } from "react-router-dom"
 import { ArrowRight } from "lucide-react"
+import { h1 } from "@/components/time/goal-bar"
+import { cn } from "@/lib/utils"
 import {
   fmtHours,
   fmtShortClock,
@@ -17,6 +19,7 @@ import {
  */
 export function TimeTile() {
   const kpis = useTimeKpis()
+  const k = kpis.data
   const week = useTimeSummary("week")
   const timer = useActiveTimer()
   const active = timer.data?.active ?? null
@@ -36,10 +39,20 @@ export function TimeTile() {
         <ArrowRight className="h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-100" />
       </span>
       <span className="text-lg font-semibold tabular-nums text-text">
-        {kpis.isLoading ? "…" : fmtHours(kpis.data?.week.hours ?? 0)}
+        {!k ? "…" : h1(k.week.hours)}
+        {k && <span className="text-sm font-normal text-text-label"> / {h1(k.goals.weekly_total_effective_h)} h</span>}
         <span className="ml-1 text-[11px] font-normal text-text-label">this week</span>
       </span>
-      <span className="text-[11px] text-text-label">{kpis.isLoading ? "" : `${fmtHours(kpis.data?.month.hours ?? 0, 0)} this month`}</span>
+      {k && (
+        <span className="text-[11px] tabular-nums text-text-label">
+          {h1(k.month.hours)} / {h1(k.goals.monthly_total_effective_h)} h this month
+          <span> · Forward </span>
+          <span className={cn(k.week.forward_pct !== null && (k.week.forward_pct >= k.goals.forward_pct_target ? "text-success" : "text-warning"))}>
+            {k.week.forward_pct === null ? "–" : `${Math.round(k.week.forward_pct)} %`}
+          </span>
+          <span> / {Math.round(k.goals.forward_pct_target)} %</span>
+        </span>
+      )}
       <span className="mt-1 flex h-1.5 w-full overflow-hidden rounded-full bg-border" aria-label="this week by project">
         {total > 0 &&
           parts.map((p) => (

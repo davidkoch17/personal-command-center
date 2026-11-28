@@ -37,6 +37,8 @@ class SessionBody(BaseModel):
 class SettingsBody(BaseModel):
     idle_prompt_minutes: Optional[int] = None
     project_meta: Optional[dict[str, dict[str, Any]]] = None
+    # weekly_total_h / monthly_total_h ("auto" = sum of projects), forward_pct_target
+    goals: Optional[dict[str, Any]] = None
 
 
 def _run(fn, *args):
@@ -125,6 +127,12 @@ def summary(range: str = "week", ref: Optional[str] = None) -> dict:  # noqa: A0
 @router.get("/kpis")
 def kpis(ref: Optional[str] = None) -> dict:
     return _run(stats.kpis, _ref(ref))
+
+
+@router.get("/goals")
+def goals(ref: Optional[str] = None) -> dict:
+    """Goal vs. actual (with pace) for this week and this month."""
+    return _run(stats.goals_progress, _ref(ref))
 
 
 @router.get("/settings")

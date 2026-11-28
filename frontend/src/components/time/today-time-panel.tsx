@@ -11,10 +11,12 @@ import {
   useActiveTimer,
   useLiveSeconds,
   useStartTimer,
+  useTimeGoals,
   useTimeKpis,
+  useTimeSettings,
   useTimeSessions,
-  useTimeSummary,
 } from "@/hooks/useTime"
+import { GoalBar } from "@/components/time/goal-bar"
 
 /**
  * Today tile: today / this week / Forward %, the running timer (or the last
@@ -23,17 +25,20 @@ import {
  */
 export function TodayTimePanel() {
   const kpis = useTimeKpis()
-  const week = useTimeSummary("week")
+  const settings = useTimeSettings()
+  const goals = useTimeGoals()
   const sessions = useTimeSessions()
   const timer = useActiveTimer()
   const start = useStartTimer()
   const active = timer.data?.active ?? null
   const seconds = useLiveSeconds(active, timer.dataUpdatedAt)
   const last = sessions.data?.sessions[0]
-  const behind = (week.data?.targets.items ?? [])
-    .filter((t) => t.target_h > 0 && !t.reached)
-    .sort((a, b) => b.target_h - b.actual_h - (a.target_h - a.actual_h))
+  // Furthest behind pace this week: expected-by-now minus actual (not the absolute gap).
+  const behind = (goals.data?.week.items ?? [])
+    .filter((t) => t.status === "behind")
+    .sort((a, b) => b.behind_h - a.behind_h)
     .slice(0, 3)
+  const colorOf = (p: string) => settings.data?.project_meta[p]?.color
   const k = kpis.data
 
   return (
@@ -46,8 +51,10 @@ export function TodayTimePanel() {
             Today <span className="font-mono font-semibold tabular-nums">{fmtHours(k.today_h)}</span>
             <span className="text-text-label"> · </span>
             this week <span className="font-mono font-semibold tabular-nums">{fmtHours(k.week.hours)}</span>
+            <span className="font-mono text-text-label"> / {+k.goals.weekly_total_effective_h.toFixed(1)} h</span>
             <span className="text-text-label"> · </span>
             Forward <span className="font-mono font-semibold tabular-nums">{k.week.forward_pct === null ? "–" : `${Math.round(k.week.forward_pct)} %`}</span>
+            <span className="font-mono text-text-label"> / {Math.round(k.goals.forward_pct_target)} %</span>
           </p>
 
           {active ? (
@@ -79,17 +86,17 @@ export function TodayTimePanel() {
 
           {behind.length > 0 && (
             <div>
-              <span className="label">furthest below weekly target</span>
+              <span className="label">furthest behind pace this week</span>
               <ul className="mt-1 space-y-1">
                 {behind.map((t) => (
-                  <li key={t.project} className="flex items-center gap-2 text-sm">
-                    <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: week.data?.project_meta[t.project]?.color }} />
-                    <Link to={`/projects/${projectIdOf(t.project) ?? ""}`} className="min-w-0 flex-1 truncate text-text hover:underline">
-                      {projectName(t.project)}
-                    </Link>
-                    <span className="font-mono text-xs tabular-nums text-text-secondary">
-                      {t.actual_h.toFixed(1)} / {t.target_h} h
+                  <li key={t.project} className="grid grid-cols-[minmax(0,1fr)_10rem] items-center gap-2 text-sm">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: colorOf(t.project) }} />
+                      <Link to={`/projects/${projectIdOf(t.project) ?? ""}`} className="truncate text-text hover:underline">
+                        {projectName(t.project)}
+                      </Link>
                     </span>
+                    <GoalBar actual={t.actual_h} goal={t.target_h} status={t.status} expected={t.expected_h} />
                   </li>
                 ))}
               </ul>

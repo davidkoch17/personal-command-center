@@ -81,11 +81,14 @@ Local Streamlit dashboard for David. Reads his Obsidian vault from OneDrive; ren
 { "version": 1, "updated": "YYYY-MM-DD",
   "active": null | {"project", "mode", "start", "paused_minutes", "paused_at": null | "ISO"},
   "settings": {"idle_prompt_minutes": 180, "week_starts": "monday",
-               "project_meta": {"9 - K&E Mobility": {"default_mode": "forward", "weekly_target_h": 5, "color": "#rrggbb"}}},
+               "goals": {"weekly_total_h": null, "monthly_total_h": null, "forward_pct_target": 70},
+               "project_meta": {"9 - K&E Mobility": {"default_mode": "forward", "weekly_target_h": 5, "monthly_target_h": null, "color": "#rrggbb"}}},
   "sessions": [{"id": "s_YYYYMMDD_HHMM", "project", "mode": "forward|admin", "start", "end", "minutes", "note", "source": "timer|manual"}] }
 ```
 - Zeiten ISO 8601 mit Europe/Berlin-Offset. `project` = exakter Projektordnername (gleiche Regel wie `todos.json`). `minutes` = Laufzeit minus Pausen, ganze Minuten; Sessions unter 1 Minute werden verworfen.
-- `project_meta`: fehlende Projekte bekommen automatisch `{default_mode: forward, weekly_target_h: 0}`; `color` wird automatisch vergeben (Personal Admin grau), gilt in allen Charts, der Kachel und den Projekt-Chips. Defaults: K&E 5 h, Career 3 h, Equity Research 3 h, Portfolio 1 h, Learning 2 h; Personal Admin = admin.
+- Ziele (Time goals): `weekly_target_h` pro Projekt (0 = kein Ziel), `monthly_target_h` (`null` = auto = Wochenziel × 4,3; ein eingetippter Wert ist fix, "auto" setzt zurück). `settings.goals`: `weekly_total_h` / `monthly_total_h` (`null` = auto = Summe der Projekte), `forward_pct_target` (Standard 70). Stundenwerte in 0,5-h-Schritten. Beim Start ergänzt `migrate_goals()` fehlende Keys (vorher `time_log.json.bak-YYYYMMDD`). Abgeleitete Felder (`monthly_auto`, `monthly_goal_h`, `*_effective_h`) liefert nur die API, sie werden nie gespeichert.
+- Tempo (pace): `status` = `reached` (Ist ≥ Ziel, grün) | `behind` (Ist < Ziel × verstrichener Anteil der Periode, amber) | `on_track` | `none` (kein Ziel, grau). Woche = Mo–So, Monat = Kalendermonat, Europe/Berlin.
+- `project_meta`: fehlende Projekte bekommen automatisch `{default_mode: forward, weekly_target_h: 0, monthly_target_h: null}`; `color` wird automatisch vergeben (Personal Admin grau), gilt in allen Charts, der Kachel und den Projekt-Chips. Defaults: K&E 5 h, Career 3 h, Equity Research 3 h, Portfolio 1 h, Learning 2 h; Personal Admin = admin.
 - Statistik: Sessions über Mitternacht werden pro Tag (und Stunde) aufgeteilt; gespeichert bleibt eine Session. Sessions mit Pausen verteilen ihre Minuten anteilig über Start–Ende. Nur abgeschlossene Sessions zählen (der laufende Timer nicht).
 
 ### 3. Schreibregeln (auch für Chat-Claude)
@@ -96,15 +99,17 @@ Local Streamlit dashboard for David. Reads his Obsidian vault from OneDrive; ren
 - Timer: `GET /api/time/active` (mit `elapsed_seconds`), `POST /api/time/start {project, mode?}`, `POST /api/time/pause`, `POST /api/time/resume`, `POST /api/time/stop {note?, end?}` (`end` = "Stop at …").
 - Sessions: `GET /api/time/sessions?from&to&project`, `POST /api/time/sessions` (manuell), `PATCH /api/time/sessions/{id}`, `DELETE /api/time/sessions/{id}`.
 - Auswertung: `GET /api/time/summary?range=week|month|year|all&ref=YYYY-MM-DD` (Summe, pro Projekt, pro Modus, Forward %, Ø pro aktivem Tag, Top-Projekt, Ziel vs. Ist der Woche, 12-Wochen-Serien, Wochentag×Stunde-Heatmap), `GET /api/time/kpis?ref` (Woche + Monat + Vorwoche + Vormonat, heute).
-- Settings: `GET|PATCH /api/time/settings` (`project_meta` default_mode / weekly_target_h / color, `idle_prompt_minutes`). `GET /api/projects` liefert `time_week_h` / `time_month_h` pro Projekt.
+- Ziele: `GET /api/time/goals?ref` (Woche + Monat: pro Projekt Ziel, Ist, Soll bis jetzt, `behind_h`, `status`; Gesamtziel; Forward %).
+- Settings: `GET|PATCH /api/time/settings` (`project_meta` default_mode / weekly_target_h / monthly_target_h (Zahl oder `"auto"`) / color, `goals` {weekly_total_h, monthly_total_h (Zahl oder `"auto"`), forward_pct_target}, `idle_prompt_minutes`). `GET /api/projects` liefert `time_week_h` / `time_month_h` pro Projekt.
 - Tests: `python -m pytest tests/test_time.py`. Dev-Backend (`.claude/launch.json`) schreibt in eine Scratch-Kopie (`TIME_LOG_FILE`), nie in die echte Datei.
 
 ### 5. Dashboard
 - Globale Leiste "now working" (alle Seiten, solange ein Timer läuft): Projekt (Link), Modus, Live-Zeit, Pause/Resume, Stop (mit optionaler Notiz). Nach `idle_prompt_minutes`: "Still working on …?" mit "Yes, keep going" / "Stop now" / "Stop at …". Pollt `/api/time/active` alle 30 s und bei Fensterfokus. Auf dem Handy nur Projekt, Zeit, Stop.
 - Projektseite: unter "Open in Obsidian" Forward/Admin-Schalter + "Start working" (läuft → Stop mit Live-Zeit, danach "What did you work on? (optional)"). Sonst keine neuen Blöcke.
-- `/projects`: laufende Karte mit 2px-Akzentrahmen + "Live · 0:42"; fünfte Kachel "Time" (Woche groß, Monat klein, Wochen-Balken nach Projektfarben, "Now: …") → Link auf `/time`; jede Karte "x h this week".
-- `/time`: KPI-Reihe (immer Woche UND Monat: Zeit, Forward %, Top-Projekt, ▲/▼ zur Vorperiode), Ziel vs. Ist der Woche, Charts mit eigenem Bereich (Week/Month/Year/All, ‹ ›), Session-Liste (Filter, Inline-Edit, Löschen mit Bestätigung, "Add session"), Settings-Dialog.
-- `/today`: Kachel "Today · this week · Forward %", laufender Timer bzw. letztes Projekt mit "Start again", die 3 Projekte am weitesten unter Wochenziel. To-dos "By project": ▶ im Block-Kopf startet den Timer.
+- Settings → "Time goals" (`frontend/src/components/time/time-goals-section.tsx`, Anker `/settings#time-goals`) ist die einzige Stelle zum Bearbeiten: oben Gesamtziel Woche / Monat / Forward %, darunter eine Zeile pro aktivem Projekt (Ordnerreihenfolge, Farbpunkt = Farbwahl): Mode, Weekly goal, Monthly goal (grau "auto" + Reset-Symbol), This week / This month als Mini-Balken "3.5 / 5 h". Speichern bei Blur/Enter mit Häkchen, kein Save-Knopf. Darunter die Idle-Minuten.
+- `/projects`: laufende Karte mit 2px-Akzentrahmen + "Live · 0:42"; fünfte Kachel "Time" ("12.5 / 20 h" Woche, Monat "x / y h", Forward % vs. Ziel, Wochen-Balken nach Projektfarben, "Now: …") → Link auf `/time`; jede Karte "x h this week".
+- `/time`: KPI-Reihe (immer Woche UND Monat: Zeit vs. Ziel, Forward % vs. Ziel, Top-Projekt, ▲/▼ zur Vorperiode), "target vs. actual" mit Week/Month-Schalter (Tempo-Farben, Strich = Soll bis jetzt), Charts mit eigenem Bereich (Week/Month/Year/All, ‹ ›), Session-Liste (Filter, Inline-Edit, Löschen mit Bestätigung, "Add session"), Link "Edit goals" → Settings.
+- `/today`: Kachel "Today · this week / Ziel · Forward % / Ziel", laufender Timer bzw. letztes Projekt mit "Start again", die 3 Projekte am weitesten hinter dem Tempo (Soll bis jetzt − Ist, nicht der absolute Abstand). To-dos "By project": ▶ im Block-Kopf startet den Timer.
 
 ## Project overviews (`_overview.md`)
 

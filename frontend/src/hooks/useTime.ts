@@ -36,13 +36,62 @@ export interface TimeSession {
 export interface ProjectMeta {
   default_mode: TimeMode
   weekly_target_h: number
+  /** Fixed monthly goal; null = auto (weekly × 4.3). */
+  monthly_target_h: number | null
   color: string
+  /** Derived by the backend (never stored). */
+  monthly_auto?: boolean
+  monthly_goal_h?: number
+}
+
+/** Overall goals. `*_total_h` null = auto (sum of the projects). */
+export interface TimeGoals {
+  weekly_total_h: number | null
+  monthly_total_h: number | null
+  forward_pct_target: number
+  weekly_total_effective_h: number
+  monthly_total_effective_h: number
+  weekly_auto: boolean
+  monthly_auto: boolean
 }
 
 export interface TimeSettings {
   idle_prompt_minutes: number
   week_starts: string
   project_meta: Record<string, ProjectMeta>
+  goals: TimeGoals
+}
+
+/** reached | behind (actual < goal × share of the period elapsed) | on_track | none (no goal). */
+export type GoalStatus = "reached" | "behind" | "on_track" | "none"
+
+export interface GoalItem {
+  project: string
+  target_h: number
+  actual_h: number
+  expected_h: number
+  behind_h: number
+  pct: number | null
+  reached: boolean
+  status: GoalStatus
+  auto: boolean
+}
+
+export interface PeriodProgress {
+  from: string
+  to: string
+  elapsed_share: number
+  days_left: number
+  total: { target_h: number; actual_h: number; expected_h: number; status: GoalStatus }
+  forward_pct: number | null
+  items: GoalItem[]
+}
+
+export interface GoalsProgress {
+  ref: string
+  goals: TimeGoals
+  week: PeriodProgress
+  month: PeriodProgress
 }
 
 export interface KpiBlock {
@@ -55,6 +104,7 @@ export interface KpiBlock {
 
 export interface TimeKpis {
   ref: string
+  goals: TimeGoals
   today_h: number
   week: KpiBlock
   prev_week: KpiBlock
@@ -74,11 +124,7 @@ export interface TimeSummary {
   avg_h_per_active_day: number
   active_days: number
   top_project: { project: string; hours: number } | null
-  targets: {
-    week_start: string
-    days_left: number
-    items: { project: string; target_h: number; actual_h: number; pct: number | null; reached: boolean }[]
-  }
+  targets: GoalsProgress & { week_start: string; days_left: number; items: GoalItem[] }
   series: {
     weekly_by_project: { week_start: string; projects: Record<string, number>; total: number }[]
     forward_pct_weekly: { week_start: string; forward_pct: number | null; hours: number }[]
@@ -173,7 +219,11 @@ export function useTimeSettings() {
 
 export function usePatchTimeSettings() {
   return useTimeMutation(
-    (v: { idle_prompt_minutes?: number; project_meta?: Record<string, Partial<ProjectMeta>> }) =>
+    (v: {
+      idle_prompt_minutes?: number
+      project_meta?: Record<string, Partial<Omit<ProjectMeta, "monthly_target_h">> & { monthly_target_h?: number | "auto" }>
+      goals?: { weekly_total_h?: number | "auto"; monthly_total_h?: number | "auto"; forward_pct_target?: number }
+    }) =>
       api.patch<TimeSettings>("/api/time/settings", v),
     "could not save the settings",
   )
@@ -183,6 +233,15 @@ export function useTimeKpis() {
   return useQuery({
     queryKey: ["time", "kpis"],
     queryFn: () => api.get<TimeKpis>("/api/time/kpis"),
+    refetchInterval: 60_000,
+  })
+}
+
+/** Goal vs. actual with pace for this week and this month (`GET /api/time/goals`). */
+export function useTimeGoals() {
+  return useQuery({
+    queryKey: ["time", "goals"],
+    queryFn: () => api.get<GoalsProgress>("/api/time/goals"),
     refetchInterval: 60_000,
   })
 }

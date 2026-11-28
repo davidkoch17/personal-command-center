@@ -92,6 +92,102 @@ def _block(pieces: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def elapsed_share(lo: date, hi: date, at: datetime | None = None) -> float:
+    """Share (0–1) of the inclusive period [lo, hi] that has passed at ``at`` (Europe/Berlin)."""
+    at = at or store.now()
+    start = datetime.combine(lo, datetime.min.time(), TZ)
+    end = datetime.combine(hi + timedelta(days=1), datetime.min.time(), TZ)
+    if at <= start:
+        return 0.0
+    if at >= end:
+        return 1.0
+    return (at - start).total_seconds() / (end - start).total_seconds()
+
+
+def _status(goal: float, actual: float, share: float) -> str:
+    """reached | behind (actual < goal × share elapsed) | on_track | none (no goal)."""
+    if goal <= 0:
+        return "none"
+    if actual >= goal:
+        return "reached"
+    return "behind" if actual < goal * share - 1e-9 else "on_track"
+
+
+def _period_progress(
+    kind: str, lo: date, hi: date, pieces: list[dict[str, Any]], meta: dict[str, dict[str, Any]], total_goal: float,
+) -> dict[str, Any]:
+    sel = _in(pieces, lo, hi)
+    per: dict[str, float] = defaultdict(float)
+    for p in sel:
+        per[p["project"]] += p["minutes"]
+    share = elapsed_share(lo, hi)
+    items = []
+    for name, m in meta.items():
+        goal = float(m.get("weekly_target_h") or 0) if kind == "week" else float(m.get("monthly_goal_h") or 0)
+        actual = _h(per.get(name, 0))
+        expected = round(goal * share, 2)
+        items.append({
+            "project": name,
+            "target_h": goal,
+            "actual_h": actual,
+            "expected_h": expected,
+            "behind_h": round(max(0.0, expected - actual), 2),
+            "pct": round(actual / goal * 100, 1) if goal else None,
+            "reached": bool(goal) and actual >= goal,
+            "status": _status(goal, actual, share),
+            "auto": bool(m.get("monthly_auto")) if kind == "month" else False,
+        })
+    total = _h(sum(per.values()))
+    now_d = store.now().date()
+    days_left = (hi - now_d).days + 1 if lo <= now_d <= hi else (0 if now_d > hi else (hi - lo).days + 1)
+    return {
+        "from": lo.isoformat(),
+        "to": hi.isoformat(),
+        "elapsed_share": round(share, 4),
+        "days_left": days_left,
+        "total": {
+            "target_h": total_goal,
+            "actual_h": total,
+            "expected_h": round(total_goal * share, 2),
+            "status": _status(total_goal, total, share),
+        },
+        "forward_pct": _block(sel)["forward_pct"],
+        "items": items,
+    }
+
+
+def goals_progress(
+    ref: date | None = None,
+    doc: dict[str, Any] | None = None,
+    pieces: list[dict[str, Any]] | None = None,
+    meta: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Goal vs. actual for the week (Mon–Sun) and the calendar month containing ``ref``.
+
+    ``status`` per project: reached, behind (actual < goal × share of the period
+    elapsed), on_track, or none (goal 0). Lists are in project (folder) order.
+    """
+    d = doc or store.load()
+    today = ref or store.now().date()
+    pieces = pieces if pieces is not None else _pieces(d.get("sessions") or [])
+    meta = meta if meta is not None else store.project_meta(d)
+    g = store.goals(d, meta)
+    w_lo, w_hi = bounds("week", today)
+    m_lo, m_hi = bounds("month", today)
+    week = _period_progress("week", w_lo, w_hi, pieces, meta, g["weekly_total_effective_h"])
+    month = _period_progress("month", m_lo, m_hi, pieces, meta, g["monthly_total_effective_h"])
+    return {
+        "ref": today.isoformat(),
+        "goals": g,
+        "week": week,
+        "month": month,
+        # Kept for older clients: the week view.
+        "week_start": w_lo.isoformat(),
+        "days_left": week["days_left"],
+        "items": [i for i in week["items"] if i["target_h"] > 0 or i["actual_h"] > 0],
+    }
+
+
 def summary(rng: str = "week", ref: date | None = None, doc: dict[str, Any] | None = None) -> dict[str, Any]:
     """Everything the /time page needs for one range (plus 12-week series and targets)."""
     d = doc or store.load()
@@ -116,26 +212,8 @@ def summary(rng: str = "week", ref: date | None = None, doc: dict[str, Any] | No
     active_days = len({p["day"] for p in sel if p["minutes"] > 0})
     block = _block(sel)
 
-    # Target vs. actual for the week that contains `ref`.
     wk_lo = week_start(today)
-    wk = _in(pieces, wk_lo, wk_lo + timedelta(days=6))
-    wk_per: dict[str, float] = defaultdict(float)
-    for p in wk:
-        wk_per[p["project"]] += p["minutes"]
-    days_left = max(0, (wk_lo + timedelta(days=6) - store.now().date()).days + 1) if wk_lo <= store.now().date() <= wk_lo + timedelta(days=6) else (7 if wk_lo > store.now().date() else 0)
-    targets = []
-    for name, m in meta.items():
-        target = float(m.get("weekly_target_h") or 0)
-        actual = _h(wk_per.get(name, 0))
-        if target <= 0 and actual <= 0:
-            continue
-        targets.append({
-            "project": name,
-            "target_h": target,
-            "actual_h": actual,
-            "pct": round(actual / target * 100, 1) if target else None,
-            "reached": bool(target) and actual >= target,
-        })
+    targets = goals_progress(today, d, pieces, meta)
 
     # Series: last 12 weeks ending with the week of `ref`.
     weeks = [wk_lo - timedelta(weeks=i) for i in range(11, -1, -1)]
@@ -170,7 +248,7 @@ def summary(rng: str = "week", ref: date | None = None, doc: dict[str, Any] | No
         "avg_h_per_active_day": round(total / 60 / active_days, 2) if active_days else 0,
         "active_days": active_days,
         "top_project": block["top_project"],
-        "targets": {"week_start": wk_lo.isoformat(), "days_left": days_left, "items": targets},
+        "targets": targets,
         "series": {
             "weekly_by_project": weekly,
             "forward_pct_weekly": forward_weekly,
@@ -190,8 +268,10 @@ def kpis(ref: date | None = None, doc: dict[str, Any] | None = None) -> dict[str
     pw_lo = w_lo - timedelta(days=7)
     pm_hi = m_lo - timedelta(days=1)
     pm_lo = pm_hi.replace(day=1)
+    g = store.goals(d)
     return {
         "ref": today.isoformat(),
+        "goals": g,
         "today_h": _h(sum(p["minutes"] for p in pieces if p["day"] == today)),
         "week": {"from": w_lo.isoformat(), "to": w_hi.isoformat(), **_block(_in(pieces, w_lo, w_hi))},
         "prev_week": {"from": pw_lo.isoformat(), "to": (w_lo - timedelta(days=1)).isoformat(), **_block(_in(pieces, pw_lo, w_lo - timedelta(days=1)))},

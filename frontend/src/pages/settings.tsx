@@ -20,6 +20,7 @@ import { useTheme } from "@/hooks/useTheme"
 import { useSendTestReminder, useTodoReminders, useTodos } from "@/hooks/useTodos"
 import { openInOs } from "@/lib/open-in-os"
 import { toast } from "@/lib/toast-store"
+import { TimeGoalsSection } from "@/components/time/time-goals-section"
 
 type BarrierMode = "auto" | "on" | "off"
 
@@ -36,6 +37,9 @@ export function Settings() {
   return (
     <div className="space-y-4">
       <h1 className="page-title">settings</h1>
+
+      {/* 0. Time goals (weekly + monthly per project) */}
+      <TimeGoalsSection />
 
       {/* 1. Paths */}
       <Panel title="paths" statusDotColor="muted">

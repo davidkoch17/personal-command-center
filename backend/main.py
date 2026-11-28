@@ -58,6 +58,7 @@ async def lifespan(_app: FastAPI):
     """
     try:  # time_log.json next to todos.json: create it (default settings) if missing
         time_store.ensure_file()
+        time_store.migrate_goals()
     except Exception:  # noqa: BLE001 - never block startup on it
         logging.getLogger(__name__).warning("could not create time_log.json", exc_info=True)
     tasks = [
