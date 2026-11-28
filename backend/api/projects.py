@@ -25,7 +25,7 @@ from core import vault, markdown
 from core.config import PROJECT_INDEX_FILE, VAULT_PATH, get_logger
 from modules.agents import background
 from modules.captures import db as captures_db
-from modules.projects import agents, overview, workspace
+from modules.projects import agents, handover, overview, workspace
 from modules.todos import store as todo_store
 
 router = APIRouter()
@@ -128,6 +128,14 @@ class OverviewUpdateRequest(BaseModel):
     text: str
 
 
+class HandoverEntryRequest(BaseModel):
+    """A note for ``_handover.md``; ``to`` defaults to this project's own name."""
+    text: str
+    to: str | None = None
+    topic: str | None = None
+    sender: str = "David"
+
+
 @router.get("")
 def list_project_overviews() -> list[dict]:
     """Project cards from every ``_overview.md`` (review due → active → waiting → paused).
@@ -145,7 +153,18 @@ def list_project_overviews() -> list[dict]:
         c = counts.get(card["folder"], {})
         card["todo_open"] = c.get("open", 0)
         card["todo_session"] = c.get("session", 0)
+        try:
+            card["handover_latest"] = handover.latest(card["id"])
+        except Exception:
+            logger.warning("could not read handover of %s", card["folder"], exc_info=True)
+            card["handover_latest"] = None
     return cards
+
+
+@router.get("/handovers/inbox")
+def handover_inbox(to: str = "Personal Admin", days: int = 14) -> dict:
+    """Handover entries from all projects addressed ``→ <to>`` in the last ``days`` days."""
+    return {"to": to, "days": days, "entries": handover.inbox(to, days)}
 
 
 @router.get("/legacy")
@@ -271,6 +290,27 @@ def append_overview_update(project_id: str, req: OverviewUpdateRequest) -> dict:
     except overview.OverviewError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return {"ok": True, **res}
+
+
+@router.get("/{project_id}/handover")
+def project_handover(project_id: str, limit: int | None = None) -> dict:
+    """Parsed ``_handover.md`` entries (newest first, as written in the file)."""
+    try:
+        return handover.read_handover(project_id, limit)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@router.post("/{project_id}/handover")
+def add_project_handover(project_id: str, req: HandoverEntryRequest) -> dict:
+    """Insert one entry on top of ``_handover.md`` (re-read, insert only, .bak, atomic)."""
+    try:
+        entry = handover.add_entry(project_id, req.text, to=req.to, sender=req.sender, topic=req.topic)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except handover.HandoverError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"ok": True, **entry}
 
 
 @router.get("/{project_id}/workspace")

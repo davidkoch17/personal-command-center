@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom"
-import { AlarmClock, Hourglass } from "lucide-react"
+import { AlarmClock, Hourglass, MessageSquare } from "lucide-react"
+import { getSeenHandover, setSeenHandover } from "@/hooks/useHandover"
 import { Tag } from "@/components/ui/tag"
 import { StatusDot, type StatusColor } from "@/components/ui/status-dot"
 import { InlineMd } from "@/components/ui/inline-markdown"
@@ -45,8 +46,25 @@ export function AttentionBadges({ card }: { card: Pick<ProjectOverviewCard, "sta
   )
 }
 
+/**
+ * True when the newest `_handover.md` entry differs from the one last seen on
+ * the project page. A project never seen in this browser starts as "seen", so
+ * the badge only marks entries that arrive after that.
+ */
+function hasNewHandover(card: ProjectOverviewCard): boolean {
+  const latest = card.handover_latest?.key
+  if (!latest) return false
+  const seen = getSeenHandover(card.id)
+  if (seen === null) {
+    setSeenHandover(card.id, latest)
+    return false
+  }
+  return seen !== latest
+}
+
 /** One project card on the /projects grid. */
 export function ProjectOverviewCardView({ card }: { card: ProjectOverviewCard }) {
+  const newHandover = hasNewHandover(card)
   return (
     <Link
       to={`/projects/${card.id}`}
@@ -77,8 +95,14 @@ export function ProjectOverviewCardView({ card }: { card: ProjectOverviewCard })
         <span>last {ddmm(card.last_touch)}</span>
         {!card.exists && <span className="text-warning">no _overview.md</span>}
       </div>
-      {(card.stale || card.review_due) && (
+      {(card.stale || card.review_due || newHandover) && (
         <div className="flex flex-wrap gap-1.5">
+          {newHandover && (
+            <Tag variant="accent" title={card.handover_latest?.heading}>
+              <MessageSquare className="h-3 w-3" />
+              new handover
+            </Tag>
+          )}
           <AttentionBadges card={card} />
         </div>
       )}

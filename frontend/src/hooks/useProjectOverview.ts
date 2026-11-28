@@ -34,6 +34,8 @@ export interface ProjectOverviewCard {
   /** Not-done tasks in todos.json with this project / how many are in the working session. */
   todo_open: number
   todo_session: number
+  /** Newest `_handover.md` entry (null when there is none). */
+  handover_latest: { date: string | null; key: string; heading: string } | null
 }
 
 export interface OpenItem {

@@ -11,6 +11,7 @@ import { useNetworthSnapshot } from "@/hooks/useNetworth"
 import { useCashflowNeedsReview } from "@/hooks/useCashflow"
 import { ddmm, useProjectOverviews, type ProjectOverviewCard } from "@/hooks/useProjectOverview"
 import { AttentionBadges } from "@/components/projects/overview-bits"
+import { useHandoverInbox } from "@/hooks/useHandover"
 import { cn, formatCurrency } from "@/lib/utils"
 
 /** How far ahead "coming up" looks. */
@@ -113,6 +114,41 @@ function ProjectsAttention() {
                   <AttentionBadges card={c} />
                   <span className="font-mono text-xs text-text-label">last {ddmm(c.last_touch)}</span>
                 </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  )
+}
+
+/** Handover entries "→ Personal Admin" from every project, last 14 days. */
+function HandoversForPersonalAdmin() {
+  const { data, isLoading } = useHandoverInbox("Personal Admin", 14)
+  const entries = data?.entries ?? []
+  return (
+    <Panel
+      title="handovers for personal admin"
+      statusDotColor={entries.length ? "accent" : "muted"}
+      meta="last 14 days"
+    >
+      {isLoading ? (
+        <Skeleton className="h-16" />
+      ) : entries.length === 0 ? (
+        <EmptyState message="nothing addressed to Personal Admin" />
+      ) : (
+        <ul className="divide-y divide-border">
+          {entries.map((e, i) => (
+            <li key={`${e.project_id}-${e.key}-${i}`}>
+              <Link
+                to={`/projects/${e.project_id}`}
+                className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 py-2 hover:text-accent"
+              >
+                <span className="font-mono text-xs text-text-label">{ddmm(e.date)}</span>
+                <span className="text-sm text-text">{e.from ?? e.project_name}</span>
+                {e.topic && <span className="text-sm text-text-secondary">· {e.topic}</span>}
+                <span className="ml-auto font-mono text-xs text-text-label">{e.project_name}</span>
               </Link>
             </li>
           ))}
@@ -238,7 +274,10 @@ export function Today() {
         </Panel>
       </div>
 
-      <ProjectsAttention />
+      <div className="grid gap-6 lg:grid-cols-2">
+        <HandoversForPersonalAdmin />
+        <ProjectsAttention />
+      </div>
     </div>
   )
 }

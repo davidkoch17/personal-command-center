@@ -11,6 +11,7 @@ import { InlineMd, WikilinkProvider } from "@/components/ui/inline-markdown"
 import { ChatMarkdown } from "@/components/chat/chat-markdown"
 import { AttentionBadges, OverviewStatusTag } from "@/components/projects/overview-bits"
 import { ProjectTodos } from "@/components/todos/project-todos"
+import { HandoverSection } from "@/components/projects/handover-section"
 import {
   ddmm,
   obsidianUrl,
@@ -138,6 +139,9 @@ function OverviewBody({ id, ov }: { id: string; ov: Overview }) {
 
       {/* To-dos from todos.json (source of truth); the ✅ list below stays the narrative overview */}
       <ProjectTodos folder={ov.folder} />
+
+      {/* Cross-project messages (_handover.md) */}
+      <HandoverSection id={id} name={ov.name} />
 
       {/* Open items */}
       <OpenItems id={id} items={ov.open} />

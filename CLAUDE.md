@@ -94,6 +94,22 @@ Local Streamlit dashboard for David. Reads his Obsidian vault from OneDrive; ren
 - Status + `next_action` aktualisieren, Erledigtes abhaken und oben unter 🕒 eintragen, Entscheidungen unter 📝, `updated` setzen, `review_by` bei Bedarf weiterschieben.
 - Zeilen unter 💬 Updates in Status / Offen / Aktivität einarbeiten und den Abschnitt danach leeren (den HTML-Kommentar stehen lassen).
 
+## Cross-project system (`_handover.md` + standard files)
+
+### 1. The system
+- One claude.ai project per vault project folder; the shared files in OneDrive are the bridge. Full protocol: `99 - System/SOPs/Cross_Project_Protocol.md` (vault). Templates: `99 - System/Templates/Project/`.
+- Every `1 - Projects/<N> - <Name>/` has: `_overview.md`, `_handover.md`, `_claude_project_instructions.md` (paste into the claude.ai project), `CLAUDE.md`, `Project_Log.md`, `README.md`. Overview of all projects: `99 - System/Project_Index.md`.
+- To-dos for every project live in `todos.json` with `project` = the exact folder name (see To-do-Tracker above). Personal Admin is the hub (weekly review across all projects).
+
+### 2. `_handover.md` format
+- Short header, a `---` line, then one entry per message, newest on top: `## YYYY-MM-DD – From → To (topic)` followed by free Markdown. `---` lines between entries are allowed.
+- Code: `modules/projects/handover.py` (parser, `inbox`, `add_entry`), API in `backend/api/projects.py`: `GET /api/projects/{id}/handover`, `POST /api/projects/{id}/handover` (`{text, to?, topic?}`), `GET /api/projects/handovers/inbox?to=Personal Admin&days=14`. `GET /api/projects` cards carry `handover_latest`. Tests: `python -m pytest tests/test_handover.py`.
+- Dashboard: section "handover" on each project page (newest 3, expandable, "add note"), badge "new handover" on `/projects` cards (last seen entry per project in localStorage), tile "handovers for personal admin" on `/today`.
+
+### 3. Write rules
+- The dashboard only inserts one entry on top: re-read → insert → `_handover.md.bak` → atomic replace, line endings kept. Never rewrite or reorder existing entries.
+- Claude edits these files only with Python I/O (see Vault I/O rules), `.bak-YYYYMMDD` first. No IBANs, ID or account numbers; no emojis in new text (the section emojis in `_overview.md` headings stay – the parser needs them).
+
 ## Global rule from David
 When a task genuinely needs original creative thinking (David's voice, his principles, his strategy), STOP and tell David to think in Miro or OneNote first, then come back. Do not produce the creative output for him.
 
