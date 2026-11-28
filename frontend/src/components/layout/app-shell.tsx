@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 import { Outlet, useLocation } from "react-router-dom"
+import { cn } from "@/lib/utils"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { Toaster } from "@/components/ui/toaster"
 import { UpdateBanner } from "@/components/ui/update-banner"
@@ -36,6 +37,9 @@ const PAGE_TITLES: Record<string, string> = {
 export function AppShell() {
   const [navOpen, setNavOpen] = useState(false)
   const location = useLocation()
+  // To-do views (to-dos page, project pages with their to-do section) use the
+  // full content width with small padding; everything else stays capped.
+  const fullWidth = location.pathname === "/todos" || /^\/projects\/[^/]+$/.test(location.pathname)
 
   useEffect(() => {
     const page = PAGE_TITLES[location.pathname]
@@ -49,9 +53,14 @@ export function AppShell() {
         <div className="flex flex-1 min-h-0">
           <Sidebar />
           <MobileNav open={navOpen} onClose={() => setNavOpen(false)} />
-          <main className="flex-1 overflow-y-auto px-4 py-6 sm:px-8 sm:py-8 lg:px-12 lg:py-10">
-            {/* Capped width so lines and charts don't stretch on wide screens. */}
-            <div className="mx-auto w-full max-w-[1200px]">
+          <main
+            className={cn(
+              "flex-1 overflow-y-auto",
+              fullWidth ? "px-3 py-5 sm:px-4 sm:py-6" : "px-4 py-6 sm:px-8 sm:py-8 lg:px-12 lg:py-10",
+            )}
+          >
+            {/* Capped width so lines and charts don't stretch on wide screens (not for to-do views). */}
+            <div className={cn("mx-auto w-full", !fullWidth && "max-w-[1200px]")}>
               {/* Re-key by path so each navigation re-runs the mount animation. */}
               <PageTransition key={location.pathname}>
                 <Outlet />

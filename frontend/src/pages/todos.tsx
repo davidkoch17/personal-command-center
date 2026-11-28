@@ -8,7 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { ErrorState } from "@/components/ui/error-state"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useTodos, useUpdateTodo, type Todo } from "@/hooks/useTodos"
-import { TodoBoard } from "@/components/todos/todo-board"
+import { TodoGroupView } from "@/components/todos/todo-group-view"
 import { TodoDialog } from "@/components/todos/todo-dialog"
 import { QuickAdd } from "@/components/todos/quick-add"
 import { ScreenshotImport } from "@/components/todos/screenshot-import"
@@ -171,7 +171,7 @@ export function Todos() {
       ) : isError ? (
         <ErrorState onRetry={() => refetch()} />
       ) : (
-        <TodoBoard
+        <TodoGroupView
           tasks={open}
           done={showDone ? done : []}
           mode={mode}

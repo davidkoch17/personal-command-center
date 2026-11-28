@@ -43,7 +43,7 @@ import { cn } from "@/lib/utils"
 
 type Containers = Record<string, string[]>
 
-interface TodoBoardProps {
+interface TodoGroupViewProps {
   /** Open tasks to arrange (done ones go in `done`). */
   tasks: Todo[]
   mode: GroupMode
@@ -52,14 +52,21 @@ interface TodoBoardProps {
   onEdit?: (t: Todo) => void
   /** Done tasks, shown greyed at the bottom (not draggable). */
   done?: Todo[]
-  /** Show the small project / priority subheadings inside a block. */
-  subheadings?: boolean
   /** Hide blocks with no tasks (except while dragging, so they can be drop targets). */
   hideEmpty?: boolean
+  /**
+   * Show only this project's block (project pages). Use with `mode="project"`:
+   * the page then renders exactly the block the "by project" view shows.
+   */
+  onlyProject?: string
+  /** Hide the project chip on cards (the page already is that project). */
+  hideProjectChip?: boolean
 }
 
 /**
- * Grouped, drag-and-drop to-do board. Blocks are priorities (P1–P3) or projects;
+ * TodoGroupView — the one grouped, drag-and-drop to-do view. Used by the
+ * to-dos page (working session / all, by priority or by project) and by every
+ * project page (`onlyProject`: one "by project" block for that project). Blocks are priorities (P1–P3) or projects;
  * inside a block tasks sort by the other dimension, then `order`.
  *
  * Dragging inside a block changes `order`; dragging into another block also
@@ -68,18 +75,22 @@ interface TodoBoardProps {
  * to `POST /api/todos/reorder`, in one write. Mouse, touch (via the grip, after
  * a short press) and keyboard (focus the grip, Space, arrows, Space) all work.
  */
-export function TodoBoard({
+export function TodoGroupView({
   tasks,
   mode,
   projects,
   areas,
   onEdit,
   done = [],
-  subheadings = true,
   hideEmpty = false,
-}: TodoBoardProps) {
+  onlyProject,
+  hideProjectChip = false,
+}: TodoGroupViewProps) {
   const reorder = useReorderTodos()
-  const blocks = useMemo(() => buildBlocks(tasks, mode, projects), [tasks, mode, projects])
+  const blocks = useMemo(() => {
+    const all = buildBlocks(tasks, mode, onlyProject ? [onlyProject] : projects)
+    return onlyProject ? all.filter((b) => b.value === onlyProject) : all
+  }, [tasks, mode, projects, onlyProject])
   const byId = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks])
   const base = useMemo<Containers>(
     () => Object.fromEntries(blocks.map((b) => [b.id, b.tasks.map((t) => t.id)])),
@@ -211,13 +222,15 @@ export function TodoBoard({
             projects={projects}
             areas={areas}
             onEdit={onEdit}
-            subheadings={subheadings}
+            showLink={!onlyProject}
+            hideProjectChip={hideProjectChip}
+            dragging={!!activeId}
           />
         ))}
         <DragOverlay>
           {activeTask && (
             <div className="rounded border border-accent-dim/60 shadow-lg">
-              <TodoCard task={activeTask} projects={projects} areas={areas} handle={<Grip />} />
+              <TodoCard task={activeTask} projects={projects} areas={areas} handle={<Grip />} hideProjectChip={hideProjectChip} />
             </div>
           )}
         </DragOverlay>
@@ -231,7 +244,7 @@ export function TodoBoard({
           </div>
           <div className="-mx-2 divide-y divide-border">
             {done.map((t) => (
-              <TodoCard key={t.id} task={t} projects={projects} areas={areas} onEdit={onEdit} />
+              <TodoCard key={t.id} task={t} projects={projects} areas={areas} onEdit={onEdit} hideProjectChip={hideProjectChip} />
             ))}
           </div>
         </div>
@@ -250,7 +263,9 @@ function BlockView({
   projects,
   areas,
   onEdit,
-  subheadings,
+  showLink,
+  hideProjectChip,
+  dragging,
 }: {
   block: Block
   ids: string[]
@@ -259,10 +274,12 @@ function BlockView({
   projects: string[]
   areas: string[]
   onEdit?: (t: Todo) => void
-  subheadings: boolean
+  showLink: boolean
+  hideProjectChip: boolean
+  dragging: boolean
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: block.id })
-  const pid = mode === "project" ? projectId(String(block.value)) : null
+  const pid = mode === "project" && showLink ? projectId(String(block.value)) : null
   const rows: ReactNode[] = []
   let lastSec: string | number | undefined
   for (const id of ids) {
@@ -271,20 +288,20 @@ function BlockView({
     const sec = secondaryOf(t, mode)
     rows.push(
       <Fragment key={id}>
-        {subheadings && sec !== lastSec && (
+        {sec !== lastSec && (
           <div className="flex items-center gap-2 px-2 pb-1 pt-3 first:pt-1">
             {mode === "project" && <StatusDot color={PRIO_DOT[prio(t)]} />}
             <span className="label">{secondaryLabel(sec, mode)}</span>
           </div>
         )}
-        <SortableTodo task={t} projects={projects} areas={areas} onEdit={onEdit} />
+        <SortableTodo task={t} projects={projects} areas={areas} onEdit={onEdit} hideProjectChip={hideProjectChip} />
       </Fragment>,
     )
     lastSec = sec
   }
 
   return (
-    <section className="panel" aria-label={`${block.label}, ${ids.length} to-dos`}>
+    <section className="panel max-sm:px-2.5" aria-label={`${block.label}, ${ids.length} to-dos`}>
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <StatusDot color={mode === "priority" ? PRIO_DOT[Number(block.value)] : "accent"} />
@@ -307,7 +324,7 @@ function BlockView({
             isOver && "bg-accent-soft/40",
           )}
         >
-          {ids.length === 0 ? <span className="text-xs text-text-label">drop here</span> : rows}
+          {ids.length === 0 ? <span className="text-xs text-text-label">{dragging ? "drop here" : "no to-dos"}</span> : rows}
         </div>
       </SortableContext>
     </section>
@@ -334,11 +351,13 @@ function SortableTodo({
   projects,
   areas,
   onEdit,
+  hideProjectChip,
 }: {
   task: Todo
   projects: string[]
   areas: string[]
   onEdit?: (t: Todo) => void
+  hideProjectChip: boolean
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } =
     useSortable({ id: task.id })
@@ -353,6 +372,7 @@ function SortableTodo({
         projects={projects}
         areas={areas}
         onEdit={onEdit}
+        hideProjectChip={hideProjectChip}
         handle={<Grip ref={setActivatorNodeRef} {...attributes} {...listeners} />}
       />
     </div>

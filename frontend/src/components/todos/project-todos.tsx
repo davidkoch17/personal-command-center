@@ -3,7 +3,7 @@ import { Link } from "react-router-dom"
 import { Panel } from "@/components/ui/panel"
 import { Toggle } from "@/components/ui/toggle"
 import { Skeleton } from "@/components/ui/skeleton"
-import { TodoBoard } from "@/components/todos/todo-board"
+import { TodoGroupView } from "@/components/todos/todo-group-view"
 import { TodoDialog } from "@/components/todos/todo-dialog"
 import { QuickAdd } from "@/components/todos/quick-add"
 import { useTodos, type Todo } from "@/hooks/useTodos"
@@ -11,9 +11,10 @@ import { useTodos, type Todo } from "@/hooks/useTodos"
 type Filter = "open" | "session"
 
 /**
- * To-dos of one project (`project == folder`) from the shared todos.json —
- * same card, drag and drop and query as the to-dos page, so a change here
- * shows up in the working session immediately and vice versa.
+ * To-dos of one project (`project == folder`) from the shared todos.json.
+ * Renders the same `TodoGroupView` block as the to-dos page grouped "by
+ * project" (same header, P1/P2/P3 subheadings, card and drag and drop) and
+ * uses the same query, so changes show up in both places immediately.
  */
 export function ProjectTodos({ folder }: { folder: string }) {
   const { data, isLoading } = useTodos()
@@ -58,14 +59,14 @@ export function ProjectTodos({ folder }: { folder: string }) {
       {isLoading ? (
         <Skeleton className="h-24" />
       ) : (
-        <TodoBoard
+        <TodoGroupView
           tasks={shown}
-          mode="priority"
+          mode="project"
+          onlyProject={folder}
+          hideProjectChip
           projects={projects}
           areas={areas}
           onEdit={setEditing}
-          subheadings={false}
-          hideEmpty
         />
       )}
       {editing && data && (

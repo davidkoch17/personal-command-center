@@ -8,7 +8,7 @@ import { Toggle } from "@/components/ui/toggle"
 import { TaskCheck } from "@/components/ui/task-check"
 import { LinkifiedText } from "@/components/ui/linkified-text"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { DueTag } from "@/components/todos/due"
+import { CompactDue, fullDate } from "@/components/todos/due"
 import { PRIORITIES, prio, projectLabel } from "@/components/todos/todo-meta"
 import { useToggleSubtask, useUpdateTodo, type Todo, type TodoFields, type TodoStatus } from "@/hooks/useTodos"
 import { cn } from "@/lib/utils"
@@ -65,24 +65,35 @@ interface TodoCardProps {
   onEdit?: (t: Todo) => void
   /** Drag handle node from the sortable wrapper (absent for non-draggable rows). */
   handle?: ReactNode
+  /** Hide the project chip (on a project page the page already is that project). */
+  hideProjectChip?: boolean
+}
+
+const STATUS_PILL: Partial<Record<TodoStatus, "warning" | "accent" | "success">> = {
+  waiting: "warning",
+  in_progress: "accent",
+  done: "success",
 }
 
 /**
- * The one to-do card used everywhere (to-dos page, project pages). Collapsed it
- * shows priority, project, area, due, subtask progress, a notes hint and the
- * session star; clicking expands editable notes, subtasks and the dropdowns.
+ * The one to-do card used everywhere (to-dos page, project pages). Left:
+ * checkbox, title, then one line of tags (priority, project, area, subtasks,
+ * notes). Right, in a fixed-width column so cards line up: status pill (not
+ * for "open"), compact due date, session star. Clicking the title expands
+ * editable notes, subtasks and the dropdowns.
  */
-export function TodoCard({ task, projects, areas, onEdit, handle }: TodoCardProps) {
+export function TodoCard({ task, projects, areas, onEdit, handle, hideProjectChip = false }: TodoCardProps) {
   const [open, setOpen] = useState(false)
   const update = useUpdateTodo()
   const subs = task.subtasks ?? []
   const doneCount = subs.filter((s) => s.done).length
   const isDone = task.status === "done"
   const save = (fields: TodoFields) => update.mutate({ id: task.id, fields })
+  const pill = STATUS_PILL[task.status]
 
   return (
     <div className={cn("bg-bg-panel", isDone && "opacity-60")}>
-      <div className="flex items-start gap-1.5 px-1 py-2">
+      <div className="flex items-start gap-1.5 px-1 py-2 max-[359px]:flex-wrap">
         {handle ?? <span className="w-5 shrink-0" />}
         <button
           type="button"
@@ -112,13 +123,12 @@ export function TodoCard({ task, projects, areas, onEdit, handle }: TodoCardProp
             </span>
             <span className="mt-1 flex flex-wrap items-center gap-1.5">
               <PriorityBadge priority={prio(task)} />
-              <ProjectChip folder={task.project} missing={task.project_missing} />
+              {(!hideProjectChip || task.project_missing) && (
+                <ProjectChip folder={task.project} missing={task.project_missing} />
+              )}
               {task.area && (
                 <span className="text-[11px] uppercase tracking-wider text-text-label">{task.area}</span>
               )}
-              {task.status === "waiting" && <Tag variant="warning">waiting</Tag>}
-              {task.status === "in_progress" && <Tag variant="accent">in progress</Tag>}
-              <DueTag due={task.due} done={isDone} soonDays={3} />
               {subs.length > 0 && (
                 <span className="font-mono text-xs text-text-secondary" title="subtasks done">
                   {doneCount}/{subs.length}
@@ -130,24 +140,32 @@ export function TodoCard({ task, projects, areas, onEdit, handle }: TodoCardProp
             </span>
           </span>
         </button>
-        <button
-          type="button"
-          onClick={() => save({ session: !task.session })}
-          aria-label={task.session ? "remove from working session" : "add to working session"}
-          aria-pressed={!!task.session}
-          title={task.session ? "in the working session — click to remove" : "add to the working session"}
-          className={cn(
-            "rounded-sm p-1.5 transition-colors hover:bg-bg-panel-hover",
-            task.session ? "text-warning" : "text-text-label hover:text-text",
-          )}
-        >
-          <Star className={cn("h-4 w-4", task.session && "fill-current")} />
-        </button>
-        {onEdit && (
-          <Button variant="ghost" size="sm" onClick={() => onEdit(task)} aria-label={`edit ${task.title}`}>
-            <Pencil className="h-3.5 w-3.5" />
-          </Button>
-        )}
+        {/* Fixed-width meta column: pill | due | star line up across cards. */}
+        <div className="flex shrink-0 items-center justify-end max-[359px]:w-full">
+          <span className="flex w-[54px] justify-end sm:w-[74px]">
+            {pill && (
+              <Tag variant={pill} className="px-1.5 text-[10px] normal-case tracking-normal">
+                {STATUS_LABEL[task.status]}
+              </Tag>
+            )}
+          </span>
+          <span className="flex w-[50px] justify-end sm:w-[56px]">
+            <CompactDue due={task.due} done={isDone} />
+          </span>
+          <button
+            type="button"
+            onClick={() => save({ session: !task.session })}
+            aria-label={task.session ? "remove from working session" : "add to working session"}
+            aria-pressed={!!task.session}
+            title={task.session ? "in the working session — click to remove" : "add to the working session"}
+            className={cn(
+              "ml-0.5 rounded-sm p-1 transition-colors hover:bg-bg-panel-hover sm:ml-1 sm:p-1.5",
+              task.session ? "text-warning" : "text-text-label hover:text-text",
+            )}
+          >
+            <Star className={cn("h-4 w-4", task.session && "fill-current")} />
+          </button>
+        </div>
       </div>
 
       {subs.length > 0 && (
@@ -156,7 +174,16 @@ export function TodoCard({ task, projects, areas, onEdit, handle }: TodoCardProp
         </div>
       )}
 
-      {open && <CardDetails task={task} projects={projects} areas={areas} save={save} busy={update.isPending} />}
+      {open && (
+        <CardDetails
+          task={task}
+          projects={projects}
+          areas={areas}
+          save={save}
+          busy={update.isPending}
+          onEdit={onEdit}
+        />
+      )}
     </div>
   )
 }
@@ -168,12 +195,14 @@ function CardDetails({
   areas,
   save,
   busy,
+  onEdit,
 }: {
   task: Todo
   projects: string[]
   areas: string[]
   save: (fields: TodoFields) => void
   busy: boolean
+  onEdit?: (t: Todo) => void
 }) {
   const toggleSub = useToggleSubtask()
   const [notes, setNotes] = useState(task.notes ?? "")
@@ -318,6 +347,14 @@ function CardDetails({
           options={(Object.keys(STATUS_LABEL) as TodoStatus[]).map((s) => ({ value: s, label: STATUS_LABEL[s] }))}
           onChange={(status) => save({ status })}
         />
+        {task.due && (
+          <span className="font-mono text-xs text-text-secondary">due {fullDate(task.due)}</span>
+        )}
+        {onEdit && (
+          <Button variant="ghost" size="sm" onClick={() => onEdit(task)} className="ml-auto" aria-label={`edit ${task.title}`}>
+            <Pencil className="h-3.5 w-3.5" /> edit / delete
+          </Button>
+        )}
       </div>
     </div>
   )
