@@ -28,6 +28,7 @@
   --color-danger: 155 44 58;          /* wine #9B2C3A */
   --color-warning: 176 110 70;        /* camel #B06E46 */
   --color-invest: 107 78 113;         /* muted plum #6B4E71 */
+  --color-info: 59 110 165;           /* calm blue #3B6EA5 — in progress / current (roadmap) */
   --color-text: 31 36 34;             /* warm near-black */
   --color-text-secondary: 110 108 100;/* Foghorn #6E6C64 */
   --color-text-label: 150 146 138;
@@ -55,6 +56,7 @@
   --color-danger: 214 92 104;
   --color-warning: 206 145 104;
   --color-invest: 160 128 168;
+  --color-info: 122 166 214;
   --color-text: 230 228 223;
   --color-text-secondary: 150 147 139;
   --color-text-label: 105 103 97;

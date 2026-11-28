@@ -66,6 +66,46 @@ Local Streamlit dashboard for David. Reads his Obsidian vault from OneDrive; ren
 - Entscheidungen als done-Task mit Datum festhalten (z. B. "Entscheidungen 2026-11-08").
 - Tests: `python -m pytest tests/test_todos.py`.
 
+## Time tracking (`time_log.json`)
+
+### 1. Zweck und Begriffe
+- Ziel: sehen, wohin die Zeit geht – pro Projekt und wie viel davon David voranbringt. Keine To-do-Zählerei; Zeit ist die Kennzahl.
+- Jede Session hat einen Modus: **Forward** (bringt voran: Lernen, besser werden, echte Projektarbeit) oder **Admin** (Papierkram, Organisieren, Dashboard-/System-Arbeit). Genau diese Bezeichnungen in der UI.
+- **Forward %** = Forward-Minuten ÷ alle Minuten (Hauptkennzahl). Nicht "deep work" oder "growth" nennen.
+- Nur ein Timer gleichzeitig: Start auf einem anderen Projekt stoppt und speichert den laufenden zuerst.
+
+### 2. Datei (Single Source of Truth)
+- `TIME_LOG_FILE` aus `core/config.py` = `OneDrive\David_Work_OS\1 - Projects\5 - Personal Admin\5 - Routines\time_log.json` (neben `todos.json`). Das Backend legt sie beim Start an, falls sie fehlt (Default-Settings, leere Sessions).
+- Format (version 1):
+```json
+{ "version": 1, "updated": "YYYY-MM-DD",
+  "active": null | {"project", "mode", "start", "paused_minutes", "paused_at": null | "ISO"},
+  "settings": {"idle_prompt_minutes": 180, "week_starts": "monday",
+               "project_meta": {"9 - K&E Mobility": {"default_mode": "forward", "weekly_target_h": 5, "color": "#rrggbb"}}},
+  "sessions": [{"id": "s_YYYYMMDD_HHMM", "project", "mode": "forward|admin", "start", "end", "minutes", "note", "source": "timer|manual"}] }
+```
+- Zeiten ISO 8601 mit Europe/Berlin-Offset. `project` = exakter Projektordnername (gleiche Regel wie `todos.json`). `minutes` = Laufzeit minus Pausen, ganze Minuten; Sessions unter 1 Minute werden verworfen.
+- `project_meta`: fehlende Projekte bekommen automatisch `{default_mode: forward, weekly_target_h: 0}`; `color` wird automatisch vergeben (Personal Admin grau), gilt in allen Charts, der Kachel und den Projekt-Chips. Defaults: K&E 5 h, Career 3 h, Equity Research 3 h, Portfolio 1 h, Learning 2 h; Personal Admin = admin.
+- Statistik: Sessions über Mitternacht werden pro Tag (und Stunde) aufgeteilt; gespeichert bleibt eine Session. Sessions mit Pausen verteilen ihre Minuten anteilig über Start–Ende. Nur abgeschlossene Sessions zählen (der laufende Timer nicht).
+
+### 3. Schreibregeln (auch für Chat-Claude)
+- Immer über `modules/time/store.py` (oder gleiche Regeln): Datei direkt vor dem Schreiben frisch lesen → nur die betroffenen Einträge ändern → `time_log.json.bak` → `updated` setzen → atomar schreiben (temp + replace). Bei gleichzeitiger Änderung neu lesen und erneut anwenden, nie überschreiben. Unbekannte Felder nie löschen.
+- Claude schreibt die Datei nur mit Python-I/O (siehe Vault I/O rules). Chat-Claude liest sie für den Weekly Review (Stunden pro Projekt, Forward %, Ziel vs. Ist) und darf Sessions anhängen.
+
+### 4. API (`backend/api/time.py`, Code `modules/time/`)
+- Timer: `GET /api/time/active` (mit `elapsed_seconds`), `POST /api/time/start {project, mode?}`, `POST /api/time/pause`, `POST /api/time/resume`, `POST /api/time/stop {note?, end?}` (`end` = "Stop at …").
+- Sessions: `GET /api/time/sessions?from&to&project`, `POST /api/time/sessions` (manuell), `PATCH /api/time/sessions/{id}`, `DELETE /api/time/sessions/{id}`.
+- Auswertung: `GET /api/time/summary?range=week|month|year|all&ref=YYYY-MM-DD` (Summe, pro Projekt, pro Modus, Forward %, Ø pro aktivem Tag, Top-Projekt, Ziel vs. Ist der Woche, 12-Wochen-Serien, Wochentag×Stunde-Heatmap), `GET /api/time/kpis?ref` (Woche + Monat + Vorwoche + Vormonat, heute).
+- Settings: `GET|PATCH /api/time/settings` (`project_meta` default_mode / weekly_target_h / color, `idle_prompt_minutes`). `GET /api/projects` liefert `time_week_h` / `time_month_h` pro Projekt.
+- Tests: `python -m pytest tests/test_time.py`. Dev-Backend (`.claude/launch.json`) schreibt in eine Scratch-Kopie (`TIME_LOG_FILE`), nie in die echte Datei.
+
+### 5. Dashboard
+- Globale Leiste "now working" (alle Seiten, solange ein Timer läuft): Projekt (Link), Modus, Live-Zeit, Pause/Resume, Stop (mit optionaler Notiz). Nach `idle_prompt_minutes`: "Still working on …?" mit "Yes, keep going" / "Stop now" / "Stop at …". Pollt `/api/time/active` alle 30 s und bei Fensterfokus. Auf dem Handy nur Projekt, Zeit, Stop.
+- Projektseite: unter "Open in Obsidian" Forward/Admin-Schalter + "Start working" (läuft → Stop mit Live-Zeit, danach "What did you work on? (optional)"). Sonst keine neuen Blöcke.
+- `/projects`: laufende Karte mit 2px-Akzentrahmen + "Live · 0:42"; fünfte Kachel "Time" (Woche groß, Monat klein, Wochen-Balken nach Projektfarben, "Now: …") → Link auf `/time`; jede Karte "x h this week".
+- `/time`: KPI-Reihe (immer Woche UND Monat: Zeit, Forward %, Top-Projekt, ▲/▼ zur Vorperiode), Ziel vs. Ist der Woche, Charts mit eigenem Bereich (Week/Month/Year/All, ‹ ›), Session-Liste (Filter, Inline-Edit, Löschen mit Bestätigung, "Add session"), Settings-Dialog.
+- `/today`: Kachel "Today · this week · Forward %", laufender Timer bzw. letztes Projekt mit "Start again", die 3 Projekte am weitesten unter Wochenziel. To-dos "By project": ▶ im Block-Kopf startet den Timer.
+
 ## Project overviews (`_overview.md`)
 
 ### 1. Wo und wofür
@@ -95,7 +135,7 @@ Local Streamlit dashboard for David. Reads his Obsidian vault from OneDrive; ren
 1. Kopf: Name, Intro, Status-Pill, Chips (Phase "N of M · Titel" = erste nicht fertige Roadmap-Phase, Decision, Cash, die nächsten 3 datierten offenen To-dos des Projekts; überfällig rot).
 2. Fokus-Zeile: links "working on now" = Stern-To-dos (`session: true`), rechts "next action" + "open decision".
 3. Roadmap: `_roadmap.json` → Swimlane-Ansicht; sonst `## 🗺` → Listenansicht; sonst nichts.
-4. Business plan: `08_Strategie_Konzept/bp_summary.json` → KPI-Ansicht; sonst `## 📊` als Markdown; sonst nichts.
+4. Business plan: `bp_summary.json` (legacy `08_Strategie_Konzept/`, sonst erster Treffer bis 3 Ebenen tief, ohne `!old`; `model_file` relativ zur JSON) → KPI-Ansicht; sonst `## 📊` als Markdown; sonst nichts.
 5. "other to-dos" (ohne Stern), 6. "notes and decisions" (`## 📝`), 7. "archive" (zugeklappt, pro Projekt gemerkt): Aktivität, geänderte Dateien, Wo liegt was, Updates.
 - Handover-Log und die ✅-Checkliste werden auf der Seite nicht angezeigt (Dateien bleiben unverändert). Keine Emojis in der UI.
 
@@ -117,16 +157,35 @@ Local Streamlit dashboard for David. Reads his Obsidian vault from OneDrive; ren
 - Backend: `read_overview()` liefert `roadmap` (geprüftes JSON oder `null`) und `roadmap_error` (Text bei ungültigem JSON); wirft nie. Einträge ohne `id` (Phasen/Workstreams) oder ohne `title` (Schritte) werden ignoriert. Ungültiges JSON → kurze Fehlerzeile im Roadmap-Panel und Fallback auf die `## 🗺`-Liste.
 - Tests: `tests/test_project_overview.py` (Parsing + abgeleitete Phasenzustände) mit `tests/fixtures/project_side_files/_roadmap.json`.
 
-### 2c. Datenvertrag B – `08_Strategie_Konzept/bp_summary.json` (schreibt das Business-Modell, Dashboard liest nur)
-```json
-{ "version": 1, "updated": "YYYY-MM-DD", "status": "draft|reviewed",
-  "model_file": "08_Strategie_Konzept/KE_Business_Plan_Model.xlsx", "currency": "EUR",
-  "kpis": [ {"id": "contribution_car_month", "label": "Contribution per car per month", "unit": "EUR|h|months|%",
-             "values": {"worst": 0, "base": 0, "best": 0}} ],
-  "criteria": [ {"label": "Contribution per car above 500 € / month", "kpi": "contribution_car_month", "op": ">=", "threshold": 500} ] }
-```
-- Anzeige: Szenario-Umschalter (Standard base), bis zu 4 KPI-Kacheln, Kriterien mit erfüllt/nicht erfüllt, Status-Badge (draft = gelb, reviewed = grün), Quelle mit klickbarer `model_file`. Jedes Projekt darf die Datei haben.
-- Backend: `bp_summary`, `bp_summary_error`, `bp_model_path`, `bp_model_exists`. Tests: `tests/test_project_overview.py` mit Fixtures in `tests/fixtures/project_side_files/` (nie in den Vault schreiben).
+### 2c. Datenvertrag B – `bp_summary.json` (schreibt das Exportskript des Business-Modells, Dashboard liest nur)
+- Fundort: legacy `08_Strategie_Konzept/bp_summary.json`, sonst erster Treffer bis 3 Ebenen tief (bei K&E: `6 - Strategie und Business Plan/1 - Business Plan/`). Relative Pfade in der Datei (`model_file`, `audit_doc`, `source` der Annahmen) gelten relativ zur JSON-Datei.
+- **Version 1** (ohne `version` oder `version: 1`): `kpis[] {id, label, unit, values{worst, base, best}}` + `criteria[] {label, kpi, op, threshold}` → altes Panel (`business-plan-panel.tsx`).
+- **Version 2** (`version: 2`) → neues Panel `frontend/src/components/projects/business-plan/` (ein Baustein pro Datei). Alle Felder außer `kpis` optional; fehlt ein Feld, blendet sich sein Block aus. Unbekannte Keys bleiben erhalten (`parse_bp_summary` reicht alles durch).
+  - `version, updated, status (draft|reviewed), model_version, model_file, audit_doc, currency`
+  - `setup {active_setup, label, cars, financing, drivers, launch_month_base}` – `active_setup` ist der Set-up, für den alle Detailblöcke exportiert sind.
+  - `verdict {headline, one_liner, recommendation}`; `kpis[]` (Werte dürfen Text sein, z. B. `"none in 24 m"`); `criteria[]`
+  - `takeaways[] {title, text}`, `why_it_fails[]`, `what_would_need_to_happen[] {item, effect}`, `key_drivers[]` (Annahme-Keys), `open_questions[]`
+  - `assumptions[] {key, section, label, unit, worst, base, best, comment, source}` – `source` = https-URL oder Pfad relativ zur JSON (öffnet in Obsidian)
+  - `unit_economics {per_car_month[] {key, label, unit, values}, waterfall_per_online_hour {worst|base|best: [{label, value, total?}]}}` (€ pro Online-Stunde, negativ = Kosten)
+  - `sensitivity {title, wages[], rows[{fare_h, contrib[]}], plan_fare_h_base}`
+  - `monthly {worst|base|best: {month[], revenue[], ebitda[], net_income[], closing_cash[], cum_cash_flow[]}}` (24 Monate)
+  - `levers[] {label, changes, contrib_per_car, company_result_month, peak_need}` (erste Zeile = Base)
+  - `setups[] {id, label, cars, results {worst|base|best: {contrib, op, cash_upfront, peak_need, payback, ni24, hours_w, netrev_h, fte}}}`
+  - `peak_funding {definition, not_to_confuse, bridge {worst|base|best: {launch_month, lowest_cash_month, steps[{label, value, total?}]}}}` – `total` = Niveau, sonst Veränderung
+  - `model_flow[] {step, text}` (6 Schritte Inputs → Outputs)
+- Panel (v2), oben zwei Wahlschalter: Szenario (Worst/Base/Best, Standard Base) und Set-up (Standard `setup.active_setup`). Set-up-Vergleich, KPI-Kacheln und Kriterien folgen beiden Schaltern: für den exportierten Set-up die genauen `kpis[]`-Werte, sonst `setups[id].results[scenario]` (Fahrerkosten/h und Break-even-Fahrpreis gibt es dort nicht → "–" mit Hinweis). Detailblöcke (Wasserfall, Monatsverlauf, Hebel, Sensitivität, Unit Economics, Peak-Funding-Brücke) zeigen bei anderem Set-up den grauen Hinweis "Detail shown for set-up N …".
+- Reihenfolge: Verdict · Set-ups compared · KPI-Kacheln (Peak-Kachel klappt "Peak funding explained" auf) · Kriterien · Why it fails (Wasserfall + Bullets) · Takeaways · Monthly cash (Umschalter Monatsend-Cash / kumulierter Cashflow) · Annahmen (Key drivers, Expander alle) · Hebel · Sensitivität · Was passieren müsste + offene Fragen · Unit Economics (zugeklappt) · How the model works · All model sheets. Zuklapp-Zustand des Panels pro Projekt in localStorage.
+- **Das Dashboard rechnet keine Geschäftszahlen.** Es formatiert nur (deutsches Format, € ganze Euro, €/h zwei Stellen, k€ eine Stelle). Kumuliertes Nettoergebnis steht nicht in der Datei und wird nicht berechnet (der Umschalter zeigt `cum_cash_flow`). Wasserfälle nutzen den laufenden Stand nur zur Platzierung der Balken (recharts-Range-Balken, funktioniert auch über die Nulllinie); die Beschriftung zeigt immer den Wert aus der JSON.
+- Backend: `bp_summary`, `bp_summary_error`, `bp_model_path`, `bp_model_exists`, `bp_vault_dir` (Vault-Ordner der JSON, Basis für Obsidian-Links), `bp_tables_available`. Tests: `tests/test_project_overview.py` mit Fixtures in `tests/fixtures/project_side_files/` (`bp_summary_v2.json`, `bp_model_tables.json`; nie in den Vault schreiben).
+
+### 2d. Datenvertrag C – `bp_model_tables.json` (neben `bp_summary.json`, Dashboard liest nur)
+- `{version, model_file, generated, note, sheets[]}`; Sheet: `{name, section (cover|outputs|inputs|calculations), title, subtitle, units_note, columns[{col, header}], rows[]}`, Reihenfolge Cover, Outputs, Scenarios, Inputs, Setups, Unit_Economics, Setup_Funding, Monthly, Annual.
+- Zeile: `{row, type (section|header|note|data), cells {<col>: {v, d, bold?, kind?, key?, top_border?, link?}}, how?}`. Spalte D = Bezeichnung, E = Einheit, Rest = Werte (Bedeutung aus `columns[].header`).
+  - `d` = von Excel formatierter Text (z. B. `(5,556)`, `15.0%`) – **immer `d` anzeigen, nie umformatieren**.
+  - `kind`: input = blau, link = grün, calc = normal; `key` = gelber Hintergrund; `top_border` = Summenlinie; `link` = URL, `1 - Assumptions/xx.md` (Obsidian, relativ zur JSON) oder `#Sheet!A1` (springt zur Tabelle).
+  - `how` = Formel in Klartext; `[Sheet: Bezeichnung]` bzw. `[Bezeichnung]` (gleiches Sheet) werden zu Links, die zur Zeile springen und sie kurz hervorheben (Abgleich über Sheet-Name + Bezeichnung in Spalte D).
+- API: `GET /api/projects/{id}/bp-tables` (≈ 240 KB) – wird erst beim ersten Öffnen von "All model sheets" geladen (`useBpTables`), nicht Teil der Overview-Antwort. 404 ohne Datei, 422 bei ungültigem Inhalt.
+- Anzeige: Gruppen Outputs (#1F3864) / Inputs (#808080) / Calculations (#8EA9DB) wie die Excel-Reiter, Cover als Intro, jedes Sheet einzeln aufklappbar, Suche über alle Bezeichnungen, "Expand all" / "Collapse all", Monthly mit fixierten Bezeichnungs-/Einheitsspalten und horizontalem Scrollen.
 
 ### 3. Schreibregeln
 - Das Dashboard schreibt nur drei Dinge: einen Haken unter ✅ umschalten, eine Zeile `- DD.MM. HH:MM – <Text>` unter 💬 anhängen, und `status` / `order` im Frontmatter setzen (Status-Pill auf Karte und Projektseite, Drag & Drop auf `/projects`). Jedes Mal: Datei frisch lesen → nur diese Zeile(n) ändern (fehlender `order`-Key wird vor dem schließenden `---` eingefügt) → `updated` im Frontmatter setzen → `_overview.md.bak` anlegen → atomar schreiben (temp + replace). Der Body wird dabei nie angefasst; Zeilenenden bleiben erhalten.

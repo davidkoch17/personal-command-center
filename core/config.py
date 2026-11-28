@@ -28,6 +28,15 @@ TODOS_FILE = Path(
         str(PROJECTS_PATH / "5 - Personal Admin" / "5 - Routines" / "todos.json"),
     )
 )
+# --- Time tracking (focus timer, per project) ----------------------------------
+# Next to todos.json; chat-Claude reads it for the weekly review. Override with
+# TIME_LOG_FILE in .env (dev/test use a scratch copy).
+TIME_LOG_FILE = Path(
+    os.getenv(
+        "TIME_LOG_FILE",
+        str(PROJECTS_PATH / "5 - Personal Admin" / "5 - Routines" / "time_log.json"),
+    )
+)
 # --- Lebensplan (life / wealth plan) ------------------------------------------
 # David's Excel model lives outside the vault, next to the repo. The Excel holds
 # the base assumptions; named scenarios live in a JSON beside it. Override any of

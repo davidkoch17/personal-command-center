@@ -11,8 +11,10 @@ import { ChatMarkdown } from "@/components/chat/chat-markdown"
 import { AttentionBadges, StatusPicker } from "@/components/projects/overview-bits"
 import { ProjectTodos, StarredTodos, useProjectTodoSplit } from "@/components/todos/project-todos"
 import { HeaderChips } from "@/components/projects/header-chips"
+import { ProjectTimer } from "@/components/time/project-timer"
 import { RoadmapSwimlane } from "@/components/projects/roadmap-swimlane"
 import { BusinessPlanPanel } from "@/components/projects/business-plan-panel"
+import { BusinessPlanV2 } from "@/components/projects/business-plan/business-plan-v2"
 import { RoadmapError, RoadmapPanel } from "@/components/projects/roadmap-panel"
 import {
   ddmm,
@@ -108,14 +110,17 @@ function OverviewBody({ id, ov }: { id: string; ov: Overview }) {
           </div>
           <HeaderChips ov={ov} todos={mine} />
         </div>
-        {ov.overview_vault_path && (
-          <Button asChild variant="secondary" size="sm">
-            <a href={obsidianUrl(ov.overview_vault_path)}>
-              <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
-              Open in Obsidian
-            </a>
-          </Button>
-        )}
+        <div className="flex flex-col items-end gap-2">
+          {ov.overview_vault_path && (
+            <Button asChild variant="secondary" size="sm">
+              <a href={obsidianUrl(ov.overview_vault_path)}>
+                <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
+                Open in Obsidian
+              </a>
+            </Button>
+          )}
+          <ProjectTimer folder={ov.folder} />
+        </div>
       </div>
 
       {!ov.exists && (
@@ -170,7 +175,18 @@ function OverviewBody({ id, ov }: { id: string; ov: Overview }) {
 
       {/* 4. Business plan: bp_summary.json, else the ## 📊 markdown, else nothing */}
       {ov.bp_summary ? (
-        <BusinessPlanPanel bp={ov.bp_summary} modelPath={ov.bp_model_path} modelExists={ov.bp_model_exists} />
+        (ov.bp_summary.version ?? 1) >= 2 ? (
+          <BusinessPlanV2
+            projectId={ov.id}
+            bp={ov.bp_summary}
+            vaultDir={ov.bp_vault_dir}
+            modelPath={ov.bp_model_path}
+            modelExists={ov.bp_model_exists}
+            tablesAvailable={ov.bp_tables_available}
+          />
+        ) : (
+          <BusinessPlanPanel bp={ov.bp_summary} modelPath={ov.bp_model_path} modelExists={ov.bp_model_exists} />
+        )
       ) : ov.plan_md ? (
         <Panel title="business plan" statusDotColor="accent">
           <div className="text-sm text-text-secondary">

@@ -12,6 +12,7 @@ import { useCashflowNeedsReview } from "@/hooks/useCashflow"
 import { ddmm, useProjectOverviews, type ProjectOverviewCard } from "@/hooks/useProjectOverview"
 import { AttentionBadges } from "@/components/projects/overview-bits"
 import { useHandoverInbox } from "@/hooks/useHandover"
+import { TodayTimePanel } from "@/components/time/today-time-panel"
 import { cn, formatCurrency } from "@/lib/utils"
 
 /** How far ahead "coming up" looks. */
@@ -252,6 +253,8 @@ export function Today() {
           sub={reviewCount > 0 ? "cash-flow entries need a category" : "ledger is clean"}
         />
       </div>
+
+      <TodayTimePanel />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Panel

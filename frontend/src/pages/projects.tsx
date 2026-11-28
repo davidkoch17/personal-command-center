@@ -5,6 +5,7 @@ import { Panel } from "@/components/ui/panel"
 import { Skeleton } from "@/components/ui/skeleton"
 import { EmptyState } from "@/components/ui/empty-state"
 import { ProjectBoard, byOrder } from "@/components/projects/project-board"
+import { TimeTile } from "@/components/time/time-tile"
 import { useProjectOverviews, type ProjectOverviewCard } from "@/hooks/useProjectOverview"
 import { cn } from "@/lib/utils"
 
@@ -69,7 +70,7 @@ export function Projects() {
       </div>
 
       {/* Key figures — click to filter (one at a time) */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         <Tile
           label="active projects"
           value={isLoading ? "…" : `${counts.active}/${cards.length}`}
@@ -98,6 +99,7 @@ export function Projects() {
           pressed={filter === "stale"}
           onClick={() => toggle("stale")}
         />
+        <TimeTile />
       </div>
 
       {filter && (

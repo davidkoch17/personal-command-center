@@ -36,6 +36,9 @@ export interface ProjectOverviewCard {
   todo_open: number
   todo_session: number
   todo_waiting: number
+  /** Tracked hours (time_log.json) this week / this month. */
+  time_week_h?: number
+  time_month_h?: number
   /** Sort position inside its status section (frontmatter `order`, steps of 10). */
   order: number | null
   /** Newest `_handover.md` entry (null when there is none). */
@@ -101,6 +104,10 @@ export interface ProjectOverview {
   bp_summary_error?: string | null
   bp_model_path?: string | null
   bp_model_exists?: boolean
+  /** Vault-relative folder of bp_summary.json (base for its relative .md sources). */
+  bp_vault_dir?: string | null
+  /** bp_model_tables.json sits next to bp_summary.json (fetch lazily via useBpTables). */
+  bp_tables_available?: boolean
   files_table: { headers: string[]; rows: FilesTableRow[]; extra: string }
   updates: string[]
   titles: Record<string, string>
@@ -191,14 +198,159 @@ export interface Roadmap {
 // --- `bp_summary.json` (data contract B) ---------------------------------------
 export type Scenario = "worst" | "base" | "best"
 
+export type ScenarioValues<T = number | string> = Partial<Record<Scenario, T>>
+
+/** One step of a waterfall: `total` steps are levels, the others are changes. */
+export interface BpWaterfallStep {
+  label: string
+  value: number
+  total?: boolean
+}
+
+export interface BpSetupResult {
+  contrib?: number
+  op?: number
+  cash_upfront?: number
+  peak_need?: number
+  payback?: number | string
+  ni24?: number
+  hours_w?: number
+  netrev_h?: number
+  fte?: number
+}
+
+/**
+ * Business plan summary (`bp_summary.json`). Version 1 = KPI tiles + criteria;
+ * version 2 (data contract B v2) adds everything below `criteria`. Every field
+ * except `kpis` is optional so a v1 file still renders. All numbers come from
+ * the Excel model — the dashboard never computes business numbers.
+ */
 export interface BpSummary {
   version?: number
   updated?: string
   status?: "draft" | "reviewed" | string
+  model_version?: string
   model_file?: string
+  /** Path relative to the JSON file (opens in Obsidian). */
+  audit_doc?: string
   currency?: string
-  kpis: { id: string; label: string; unit?: string; values: Partial<Record<Scenario, number>> }[]
+  setup?: {
+    active_setup?: number
+    label?: string
+    cars?: number
+    financing?: string
+    drivers?: string
+    launch_month_base?: string
+  }
+  verdict?: { headline?: string; one_liner?: string; recommendation?: string }
+  kpis: { id: string; label: string; unit?: string; values: ScenarioValues }[]
   criteria: { label: string; kpi: string; op: ">=" | ">" | "<=" | "<" | "=="; threshold: number }[]
+  takeaways?: { title: string; text: string }[]
+  why_it_fails?: string[]
+  what_would_need_to_happen?: { item: string; effect: string }[]
+  key_drivers?: string[]
+  assumptions?: {
+    key: string
+    section: string
+    label: string
+    unit?: string
+    worst?: number | string | null
+    base?: number | string | null
+    best?: number | string | null
+    comment?: string | null
+    /** https URL, or a path relative to the JSON file (opens in Obsidian). */
+    source?: string | null
+  }[]
+  unit_economics?: {
+    per_car_month?: { key: string; label: string; unit?: string; values: ScenarioValues }[]
+    waterfall_per_online_hour?: Partial<Record<Scenario, BpWaterfallStep[]>>
+  }
+  sensitivity?: {
+    title?: string
+    wages: number[]
+    rows: { fare_h: number; contrib: number[] }[]
+    plan_fare_h_base?: number
+  }
+  monthly?: Partial<
+    Record<
+      Scenario,
+      {
+        month: string[]
+        revenue?: number[]
+        ebitda?: number[]
+        net_income?: number[]
+        closing_cash?: number[]
+        cum_cash_flow?: number[]
+      }
+    >
+  >
+  levers?: {
+    label: string
+    changes?: Record<string, unknown>
+    contrib_per_car?: number
+    company_result_month?: number
+    peak_need?: number
+  }[]
+  open_questions?: string[]
+  setups?: { id: number; label: string; cars?: number; results: Partial<Record<Scenario, BpSetupResult>> }[]
+  peak_funding?: {
+    definition?: string
+    not_to_confuse?: string
+    bridge?: Partial<Record<Scenario, { launch_month?: string; lowest_cash_month?: string; steps: BpWaterfallStep[] }>>
+  }
+  model_flow?: { step: string; text: string }[]
+  [extra: string]: unknown
+}
+
+/** One cell of a model table: `d` is Excel's own formatted text — always display it as is. */
+export interface BpTableCell {
+  v?: unknown
+  d?: string | null
+  bold?: boolean
+  /** input = blue typed assumption, calc = formula, link = pulled from another sheet. */
+  kind?: "input" | "calc" | "link" | "url" | string
+  /** Yellow switch / threshold cell. */
+  key?: boolean
+  top_border?: boolean
+  /** URL, `1 - Assumptions/xx.md` (relative to the JSON folder) or `#Sheet!A1`. */
+  link?: string
+}
+
+export interface BpTableRow {
+  row: number
+  type: "section" | "header" | "note" | "data" | string
+  cells: Record<string, BpTableCell>
+  /** The row's formula in plain English; references written as `[Sheet: Label]` or `[Label]`. */
+  how?: string
+}
+
+export interface BpTableSheet {
+  name: string
+  section: "cover" | "outputs" | "inputs" | "calculations" | string
+  title?: string
+  subtitle?: string
+  units_note?: string
+  columns: { col: string; header: string | null }[]
+  rows: BpTableRow[]
+}
+
+/** Data contract C: `bp_model_tables.json`, every Excel sheet as a table. */
+export interface BpModelTables {
+  version?: number
+  model_file?: string
+  generated?: string
+  note?: string
+  sheets: BpTableSheet[]
+}
+
+/** Lazy: fetched only once `enabled` turns true (first open of "All model sheets"). */
+export function useBpTables(projectId: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: ["bp-tables", projectId],
+    queryFn: () => api.get<BpModelTables>(`/api/projects/${projectId}/bp-tables`),
+    enabled: !!projectId && enabled,
+    staleTime: 5 * 60_000,
+  })
 }
 
 export interface ProjectReorderItem {

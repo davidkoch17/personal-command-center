@@ -27,6 +27,7 @@ from modules.agents import background
 from modules.captures import db as captures_db
 from modules.projects import agents, handover, overview, workspace
 from modules.todos import store as todo_store
+from modules.time import stats as time_stats
 
 router = APIRouter()
 logger = get_logger(__name__)
@@ -161,11 +162,19 @@ def list_project_overviews() -> list[dict]:
     except Exception:  # a broken todos.json must not take down the projects grid
         logger.warning("could not count to-dos per project", exc_info=True)
         counts = {}
+    try:
+        time_hours = time_stats.hours_by_project()
+    except Exception:  # a broken time_log.json must not take down the projects grid
+        logger.warning("could not read time per project", exc_info=True)
+        time_hours = {}
     for card in cards:
         c = counts.get(card["folder"], {})
         card["todo_open"] = c.get("open", 0)
         card["todo_session"] = c.get("session", 0)
         card["todo_waiting"] = c.get("waiting", 0)
+        t = time_hours.get(card["folder"], {})
+        card["time_week_h"] = t.get("week_h", 0.0)
+        card["time_month_h"] = t.get("month_h", 0.0)
         try:
             card["handover_latest"] = handover.latest(card["id"])
         except Exception:
@@ -325,6 +334,21 @@ def append_overview_update(project_id: str, req: OverviewUpdateRequest) -> dict:
     except overview.OverviewError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return {"ok": True, **res}
+
+
+@router.get("/{project_id}/bp-tables")
+def project_bp_tables(project_id: str) -> dict:
+    """``bp_model_tables.json`` (every Excel sheet as a table) — loaded lazily by the
+    business plan panel's "All model sheets" drop-down (≈ 240 KB, so not in the overview)."""
+    try:
+        data, err = overview.read_bp_tables(project_id)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    if err:
+        raise HTTPException(status_code=422, detail=err)
+    if data is None:
+        raise HTTPException(status_code=404, detail="no bp_model_tables.json next to bp_summary.json")
+    return data
 
 
 @router.get("/{project_id}/handover")

@@ -39,6 +39,7 @@ import {
   type GroupMode,
 } from "@/components/todos/todo-meta"
 import { useReorderTodos, type ReorderItem, type Todo } from "@/hooks/useTodos"
+import { fmtShortClock, projectName, useActiveTimer, useLiveSeconds, useStartTimer } from "@/hooks/useTime"
 import { cn } from "@/lib/utils"
 
 type Containers = Record<string, string[]>
@@ -311,11 +312,14 @@ function BlockView({
             {block.label} <span className="font-mono text-text-secondary">· {ids.length}</span>
           </span>
         </div>
-        {pid && (
-          <Link to={`/projects/${pid}`} className="font-mono text-xs text-text-secondary hover:text-accent">
-            project →
-          </Link>
-        )}
+        <span className="flex items-center gap-3">
+          {mode === "project" && <StartProjectButton folder={String(block.value)} />}
+          {pid && (
+            <Link to={`/projects/${pid}`} className="font-mono text-xs text-text-secondary hover:text-accent">
+              project →
+            </Link>
+          )}
+        </span>
       </div>
       <SortableContext id={block.id} items={ids} strategy={verticalListSortingStrategy}>
         <div
@@ -378,5 +382,34 @@ function SortableTodo({
         handle={<Grip ref={setActivatorNodeRef} {...attributes} {...listeners} />}
       />
     </div>
+  )
+}
+
+/** ▶ in a project block header ("By project"): starts the focus timer for that project (default mode). */
+function StartProjectButton({ folder }: { folder: string }) {
+  const start = useStartTimer()
+  const timer = useActiveTimer()
+  const active = timer.data?.active ?? null
+  const running = active?.project === folder
+  const seconds = useLiveSeconds(running ? active : null, timer.dataUpdatedAt)
+  if (running) {
+    return (
+      <span className="inline-flex items-center gap-1 font-mono text-xs tabular-nums text-accent" title="timer running">
+        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" />
+        {fmtShortClock(seconds)}
+      </span>
+    )
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => start.mutate({ project: folder })}
+      disabled={start.isPending}
+      aria-label={`start the timer for ${projectName(folder)}`}
+      title={`start working on ${projectName(folder)}`}
+      className="rounded-sm px-1 text-xs text-text-label transition-colors hover:text-accent"
+    >
+      ▶
+    </button>
   )
 }

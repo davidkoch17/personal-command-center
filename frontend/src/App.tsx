@@ -17,6 +17,7 @@ import { DebugJarvis } from "@/pages/debug-jarvis"
 import { Chat } from "@/pages/chat"
 import { Todos } from "@/pages/todos"
 import { Today } from "@/pages/today"
+import { TimePage } from "@/pages/time"
 
 // Cash Flow pulls in the charting lib for its own trend/category views —
 // lazy-load it like the workspaces so it doesn't weigh down the main shell
@@ -85,6 +86,7 @@ const router = createBrowserRouter([
       { path: "/projects", element: <Projects /> },      // pillar 3 — Projects (_overview.md cards)
       { path: "/projects/:id", element: <ProjectOverview /> },
       { path: "/todos", element: <Todos /> },            // pillar 4 — Personal Admin to-dos (todos.json)
+      { path: "/time", element: <TimePage /> },          // time tracking per project (time_log.json)
       { path: "/background-runs", element: <BackgroundRuns /> },
       { path: "/settings", element: <Settings /> },
       // --- Refactored / legacy pages: off-sidebar, still reachable by URL -----

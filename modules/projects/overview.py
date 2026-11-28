@@ -44,7 +44,23 @@ logger = logging.getLogger(__name__)
 OVERVIEW_NAME = "_overview.md"
 # Optional JSON side files (written by Claude chat / the business model; read-only here).
 ROADMAP_NAME = "_roadmap.json"
-BP_SUMMARY_REL = "08_Strategie_Konzept/bp_summary.json"
+BP_SUMMARY_REL = "08_Strategie_Konzept/bp_summary.json"  # legacy location
+BP_SUMMARY_NAME = "bp_summary.json"
+# Data contract C: every Excel sheet as a table, next to bp_summary.json (lazy-loaded).
+BP_TABLES_NAME = "bp_model_tables.json"
+
+
+def _bp_summary_path(folder: Path) -> Path:
+    """Legacy ``08_Strategie_Konzept/bp_summary.json``, else the first ``bp_summary.json``
+    up to three folder levels down (skipping ``!old``), else the legacy path."""
+    legacy = folder / BP_SUMMARY_REL
+    if legacy.exists():
+        return legacy
+    for pattern in ("*/" + BP_SUMMARY_NAME, "*/*/" + BP_SUMMARY_NAME, "*/*/*/" + BP_SUMMARY_NAME):
+        hits = sorted(h for h in folder.glob(pattern) if "!old" not in h.parts)
+        if hits:
+            return hits[0]
+    return legacy
 STALE_DAYS = 21
 STATUS_ORDER = {"active": 1, "waiting": 2, "paused": 3, "done": 4}
 STATUSES = tuple(STATUS_ORDER)
@@ -588,10 +604,13 @@ def read_overview(project_id: str, today: date | None = None) -> dict[str, Any]:
     roadmap, roadmap_err = _read_json(folder / ROADMAP_NAME)
     if roadmap_err is None:
         roadmap, roadmap_err = parse_roadmap(roadmap)
-    bp, bp_err = _read_json(folder / BP_SUMMARY_REL)
+    bp_path = _bp_summary_path(folder)
+    bp, bp_err = _read_json(bp_path)
     if bp_err is None:
         bp, bp_err = parse_bp_summary(bp)
-    model = folder / str(bp["model_file"]) if bp and bp.get("model_file") else None
+    model = bp_path.parent / str(bp["model_file"]) if bp and bp.get("model_file") else None
+    if model is not None and not model.exists() and bp:
+        model = folder / str(bp["model_file"])  # legacy: model_file relative to the project folder
     data.update({
         "roadmap": roadmap,
         "roadmap_error": roadmap_err,
@@ -599,8 +618,33 @@ def read_overview(project_id: str, today: date | None = None) -> dict[str, Any]:
         "bp_summary_error": bp_err,
         "bp_model_path": str(model) if model else None,
         "bp_model_exists": bool(model and model.exists()),
+        # Folder of bp_summary.json, vault-relative: base for its relative
+        # sources (1 - Assumptions/xx.md, audit_doc) opened in Obsidian.
+        "bp_vault_dir": _vault_rel(bp_path.parent) if bp else None,
+        "bp_tables_available": bool(bp) and (bp_path.parent / BP_TABLES_NAME).exists(),
     })
     return data
+
+
+def read_bp_tables(project_id: str) -> tuple[dict[str, Any] | None, str | None]:
+    """``bp_model_tables.json`` (contract C) from the folder of the project's ``bp_summary.json``.
+
+    Returns ``(data, error)``; ``(None, None)`` when there is no such file. Never raises
+    for bad content; unknown keys pass through, sheets without a ``rows`` list are dropped.
+    """
+    folder = project_dir(project_id)
+    path = _bp_summary_path(folder).parent / BP_TABLES_NAME
+    data, err = _read_json(path)
+    if err is not None or data is None:
+        return None, err
+    if not isinstance(data, dict) or not isinstance(data.get("sheets"), list):
+        return None, f"{BP_TABLES_NAME}: expected an object with a \"sheets\" list"
+    out = dict(data)
+    out["sheets"] = [
+        sh for sh in data["sheets"]
+        if isinstance(sh, dict) and sh.get("name") and isinstance(sh.get("rows"), list)
+    ]
+    return out, None
 
 
 def _card(project_id: str, today: date) -> dict[str, Any]:

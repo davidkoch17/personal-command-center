@@ -1,0 +1,2339 @@
+{
+ "version": 2,
+ "updated": "2026-11-28",
+ "status": "draft",
+ "model_version": "0.2",
+ "model_file": "KE_Business_Plan_Model.xlsx",
+ "audit_doc": "1 - Assumptions/09_Audit_2026-11-28.md",
+ "currency": "EUR",
+ "setup": {
+  "active_setup": 2,
+  "label": "2 cars, 2 employed drivers",
+  "cars": 2,
+  "financing": "lease",
+  "drivers": "1 employed driver per car, hourly minimum wage",
+  "launch_month_base": "2027-07"
+ },
+ "verdict": {
+  "headline": "Not viable with employed drivers: every employed car loses money in the base case (about 2,600 EUR per car per month).",
+  "one_liner": "A car earns ~15.40 EUR per online hour; its employed driver costs ~23.90 EUR. More cars only multiply the loss. Only the set-up where Marc drives one car himself is around break-even in the base case.",
+  "recommendation": "No-go for any employed-driver set-up unless Uber confirms incentives and demand far above the base case. 1 car with Marc driving is the only set-up near break-even, and it rests on ~140 hours a month of unpaid work (DRV status check needed)."
+ },
+ "kpis": [
+  {
+   "id": "contrib",
+   "label": "Contribution per car per month",
+   "unit": "EUR",
+   "values": {
+    "worst": -4238.58,
+    "base": -2579.83,
+    "best": -356.1
+   }
+  },
+  {
+   "id": "op",
+   "label": "Company result per month (steady state, 2 cars)",
+   "unit": "EUR",
+   "values": {
+    "worst": -10207.15,
+    "base": -5957.16,
+    "best": -1061.37
+   }
+  },
+  {
+   "id": "netrev_h",
+   "label": "Net revenue per online hour",
+   "unit": "EUR/h",
+   "values": {
+    "worst": 8.48,
+    "base": 15.44,
+    "best": 28.43
+   }
+  },
+  {
+   "id": "drv_h",
+   "label": "Driver cost per online hour",
+   "unit": "EUR/h",
+   "values": {
+    "worst": 26.84,
+    "base": 23.9,
+    "best": 22.38
+   }
+  },
+  {
+   "id": "be_fare",
+   "label": "Break-even gross fare per online hour",
+   "unit": "EUR/h",
+   "values": {
+    "worst": 82.08,
+    "base": 51.49,
+    "best": 35.32
+   }
+  },
+  {
+   "id": "cash_upfront",
+   "label": "Cash needed before launch",
+   "unit": "EUR",
+   "values": {
+    "worst": 16918.18,
+    "base": 11147.18,
+    "best": 5472.61
+   }
+  },
+  {
+   "id": "peak_need",
+   "label": "Peak funding need, 24 months",
+   "unit": "EUR",
+   "values": {
+    "worst": 186360.51,
+    "base": 123506.32,
+    "best": 31343.45
+   }
+  },
+  {
+   "id": "ni24",
+   "label": "Cumulative net income, 24 months",
+   "unit": "EUR",
+   "values": {
+    "worst": -184524.57,
+    "base": -122170.38,
+    "best": -30507.51
+   }
+  },
+  {
+   "id": "payback",
+   "label": "Payback month",
+   "unit": "month",
+   "values": {
+    "worst": "none in 24 m",
+    "base": "none in 24 m",
+    "best": "none in 24 m"
+   }
+  }
+ ],
+ "criteria": [
+  {
+   "label": "Contribution per car per month at least",
+   "kpi": "contrib",
+   "op": ">=",
+   "threshold": 500
+  },
+  {
+   "label": "Cash needed up front at most",
+   "kpi": "cash_upfront",
+   "op": "<=",
+   "threshold": 8000
+  },
+  {
+   "label": "Payback within 24 months",
+   "kpi": "ni24",
+   "op": ">=",
+   "threshold": 0
+  }
+ ],
+ "takeaways": [
+  {
+   "title": "The driver costs more than the car earns",
+   "text": "Base: net revenue ~15.40 EUR per online hour vs. ~23.90 EUR for an employed driver (14.60 EUR minimum wage plus surcharges, absence, 24.5 % employer contributions, paid handover time). The gap exists before any car cost."
+  },
+  {
+   "title": "More cars multiply the loss",
+   "text": "With employed drivers each car loses ~2,600 EUR a month in base: 1 car about -3,400 EUR, 2 cars -6,000 EUR, 3 cars -8,500 EUR per month for the company. Scale spreads only the small company overhead."
+  },
+  {
+   "title": "Volume is the problem, not price",
+   "text": "Observed markets show ~15 trips per car per day (Heidelberg) and ~1.6 trips per online hour in big cities. A rural seat plus the BGH-confirmed return-to-base rule lowers K&E's volume further."
+  },
+  {
+   "title": "The market only worked with Uber subsidies",
+   "text": "In Heidelberg 2023/24 subsidies were ~50 % of fares after commission. Even at that level an employed car only gets close to zero (best case about -360 EUR per car-month). Today's subsidy level is unknown."
+  },
+  {
+   "title": "Only owner-driving is near break-even",
+   "text": "1 car with Marc driving ~140 h a month unpaid: about +40 EUR a month in base, +2,400 EUR in best. Marc plus one employee: about -2,400 EUR a month in base. The profit is effectively Marc's unpaid wage."
+  },
+  {
+   "title": "What would have to be true",
+   "text": "For an employed car to break even: ~51 EUR gross fare per online hour vs. ~21 EUR planned (one driver per car spreads the car's fixed costs over only ~31 h a week). Financing (lease vs. buy) barely matters."
+  }
+ ],
+ "why_it_fails": [
+  "Low utilisation: 1.5 trips per online hour (rural seat, return-to-base rule).",
+  "Minimum wage 14.60 EUR from 2027 plus ~50 % employer on-costs and paid idle time.",
+  "With one driver per car the car stands most of the week, so fixed car costs (~1,100 EUR/month) weigh ~8 EUR per online hour.",
+  "Uber subsidies that made the market work in 2023/24 are shrinking and not contractually secured.",
+  "Uber fee ~27.5 % and 19 % VAT take ~39 % of the gross fare before any cost."
+ ],
+ "what_would_need_to_happen": [
+  {
+   "item": "Uber confirms incentives for new fleets of >= 50 % of net fares",
+   "effect": "employed cars get close to zero, still not clearly positive"
+  },
+  {
+   "item": "Demand far above observed levels (about 3 trips per online hour)",
+   "effect": "needed for an employed car to break even"
+  },
+  {
+   "item": "Minimum fares in Mannheim/Ludwigshafen without losing volume",
+   "effect": "fare +45-50 % per trip, but fewer trips"
+  },
+  {
+   "item": "Marc drives one car himself (~140 h/month)",
+   "effect": "around break-even in base; becomes Marc's self-employment rather than a business; DRV status check"
+  }
+ ],
+ "setups": [
+  {
+   "id": 1,
+   "label": "1 car, 1 employed driver",
+   "cars": 1,
+   "results": {
+    "worst": {
+     "peak_need": 110148.0,
+     "payback": "none in 24 m",
+     "ni24": -108312.0,
+     "contrib": -4239.0,
+     "op": -5969.0,
+     "hours_w": 30.0,
+     "netrev_h": 8.0,
+     "fte": 1,
+     "cash_upfront": 11587.0
+    },
+    "base": {
+     "peak_need": 70661.0,
+     "payback": "none in 24 m",
+     "ni24": -69325.0,
+     "contrib": -2580.0,
+     "op": -3377.0,
+     "hours_w": 31.0,
+     "netrev_h": 15.0,
+     "fte": 1,
+     "cash_upfront": 7304.0
+    },
+    "best": {
+     "peak_need": 20140.0,
+     "payback": "none in 24 m",
+     "ni24": -19304.0,
+     "contrib": -356.0,
+     "op": -705.0,
+     "hours_w": 32.0,
+     "netrev_h": 28.0,
+     "fte": 1,
+     "cash_upfront": 3713.0
+    }
+   }
+  },
+  {
+   "id": 2,
+   "label": "2 cars, 2 employed drivers",
+   "cars": 2,
+   "results": {
+    "worst": {
+     "peak_need": 186361.0,
+     "payback": "none in 24 m",
+     "ni24": -184525.0,
+     "contrib": -4239.0,
+     "op": -10207.0,
+     "hours_w": 30.0,
+     "netrev_h": 8.0,
+     "fte": 2,
+     "cash_upfront": 16918.0
+    },
+    "base": {
+     "peak_need": 123506.0,
+     "payback": "none in 24 m",
+     "ni24": -122170.0,
+     "contrib": -2580.0,
+     "op": -5957.0,
+     "hours_w": 31.0,
+     "netrev_h": 15.0,
+     "fte": 2,
+     "cash_upfront": 11147.0
+    },
+    "best": {
+     "peak_need": 31343.0,
+     "payback": "none in 24 m",
+     "ni24": -30508.0,
+     "contrib": -356.0,
+     "op": -1061.0,
+     "hours_w": 32.0,
+     "netrev_h": 28.0,
+     "fte": 2,
+     "cash_upfront": 5473.0
+    }
+   }
+  },
+  {
+   "id": 3,
+   "label": "3 cars, 3 employed drivers",
+   "cars": 3,
+   "results": {
+    "worst": {
+     "peak_need": 262573.0,
+     "payback": "none in 24 m",
+     "ni24": -260737.0,
+     "contrib": -4239.0,
+     "op": -14446.0,
+     "hours_w": 30.0,
+     "netrev_h": 8.0,
+     "fte": 3,
+     "cash_upfront": 22249.0
+    },
+    "base": {
+     "peak_need": 176352.0,
+     "payback": "none in 24 m",
+     "ni24": -175016.0,
+     "contrib": -2580.0,
+     "op": -8537.0,
+     "hours_w": 31.0,
+     "netrev_h": 15.0,
+     "fte": 3,
+     "cash_upfront": 14990.0
+    },
+    "best": {
+     "peak_need": 42547.0,
+     "payback": "none in 24 m",
+     "ni24": -41711.0,
+     "contrib": -356.0,
+     "op": -1417.0,
+     "hours_w": 32.0,
+     "netrev_h": 28.0,
+     "fte": 3,
+     "cash_upfront": 7233.0
+    }
+   }
+  },
+  {
+   "id": 4,
+   "label": "1 car, Marc drives",
+   "cars": 1,
+   "results": {
+    "worst": {
+     "peak_need": 51869.0,
+     "payback": "none in 24 m",
+     "ni24": -50033.0,
+     "contrib": -742.0,
+     "op": -2472.0,
+     "hours_w": 32.0,
+     "netrev_h": 8.0,
+     "fte": 0,
+     "cash_upfront": 11187.0
+    },
+    "base": {
+     "peak_need": 8554.0,
+     "payback": "none in 24 m",
+     "ni24": -6627.0,
+     "contrib": 837.0,
+     "op": 39.0,
+     "hours_w": 32.0,
+     "netrev_h": 17.0,
+     "fte": 0,
+     "cash_upfront": 7054.0
+    },
+    "best": {
+     "peak_need": 2326.0,
+     "payback": 6,
+     "ni24": 31628.0,
+     "contrib": 2780.0,
+     "op": 2431.0,
+     "hours_w": 32.0,
+     "netrev_h": 28.0,
+     "fte": 0,
+     "cash_upfront": 3563.0
+    }
+   }
+  },
+  {
+   "id": 5,
+   "label": "2 cars, Marc + 1 employed driver",
+   "cars": 2,
+   "results": {
+    "worst": {
+     "peak_need": 128081.0,
+     "payback": "none in 24 m",
+     "ni24": -126245.0,
+     "contrib": -2490.0,
+     "op": -6711.0,
+     "hours_w": 31.0,
+     "netrev_h": 8.0,
+     "fte": 1,
+     "cash_upfront": 16518.0
+    },
+    "base": {
+     "peak_need": 58213.0,
+     "payback": "none in 24 m",
+     "ni24": -56877.0,
+     "contrib": -796.0,
+     "op": -2390.0,
+     "hours_w": 31.0,
+     "netrev_h": 17.0,
+     "fte": 1,
+     "cash_upfront": 10897.0
+    },
+    "best": {
+     "peak_need": 5628.0,
+     "payback": 8,
+     "ni24": 23628.0,
+     "contrib": 1212.0,
+     "op": 2075.0,
+     "hours_w": 32.0,
+     "netrev_h": 28.0,
+     "fte": 1,
+     "cash_upfront": 5323.0
+    }
+   }
+  },
+  {
+   "id": 6,
+   "label": "2 cars, two shifts each, employed drivers (previous base)",
+   "cars": 2,
+   "results": {
+    "worst": {
+     "peak_need": 308167.0,
+     "payback": "none in 24 m",
+     "ni24": -306331.0,
+     "contrib": -7775.0,
+     "op": -17280.0,
+     "hours_w": 66.0,
+     "netrev_h": 8.0,
+     "fte": 4.0,
+     "cash_upfront": 17915.0
+    },
+    "base": {
+     "peak_need": 242855.0,
+     "payback": "none in 24 m",
+     "ni24": -241519.0,
+     "contrib": -5556.0,
+     "op": -11909.0,
+     "hours_w": 96,
+     "netrev_h": 16.0,
+     "fte": 6.0,
+     "cash_upfront": 12213.0
+    },
+    "best": {
+     "peak_need": 15000.0,
+     "payback": 22,
+     "ni24": 1534.0,
+     "contrib": 777.0,
+     "op": 1204.0,
+     "hours_w": 116.0,
+     "netrev_h": 28.0,
+     "fte": 7.0,
+     "cash_upfront": 6260.0
+    }
+   }
+  }
+ ],
+ "key_drivers": [
+  "trips_h",
+  "fare",
+  "inc",
+  "fee",
+  "wage",
+  "sv",
+  "kmh",
+  "lease",
+  "ins",
+  "disp"
+ ],
+ "assumptions": [
+  {
+   "key": "trips_h",
+   "section": "Revenue",
+   "label": "Trips per online hour",
+   "unit": "trips/h",
+   "worst": 1.1,
+   "base": 1.5,
+   "best": 2,
+   "comment": "Audit 28.11.: was 2.2. Heidelberg 15.4 trips per car-day, IW net 26.72 EUR/h imply ~1.6 trips/h in cities; rural seat + Rückkehrpflicht cost more.",
+   "source": "1 - Assumptions/01_Revenue.md"
+  },
+  {
+   "key": "fare",
+   "section": "Revenue",
+   "label": "Average gross fare per trip (incl. VAT)",
+   "unit": "EUR",
+   "worst": 13.1,
+   "base": 14,
+   "best": 15.5,
+   "comment": "Heidelberg 2023/24: ~13.10 EUR per trip (3.9 km inner city); suburban trips longer. Best: some minimum-fare effect.",
+   "source": "https://taxi-bayern.de/download/LK_Gutachten_MBE_Heidelberg.pdf"
+  },
+  {
+   "key": "inc",
+   "section": "Revenue",
+   "label": "Platform incentives (% of net fare)",
+   "unit": "%",
+   "worst": 0,
+   "base": 0.15,
+   "best": 0.3,
+   "comment": "Audit: was 0 %. Heidelberg 2023/24 net subsidy ~50 % of fares; still paid (exclusivity bonuses) but shrinking. Confirm with Uber.",
+   "source": "https://taxi-bayern.de/download/LK_Gutachten_MBE_Heidelberg.pdf"
+  },
+  {
+   "key": "ads",
+   "section": "Revenue",
+   "label": "Uber car-advertising bonus per car per month (if 200+ trips)",
+   "unit": "EUR",
+   "worst": 0,
+   "base": 150,
+   "best": 150,
+   "comment": "Uber Car Ads: 150 EUR/month from 200 trips, 400 EUR from 700 trips per car (Uber Marktplatz).",
+   "source": "https://bonjour.uber.com/marketplace/offer/enxc9z1dnhfqz7930epq1qbj1m"
+  },
+  {
+   "key": "days",
+   "section": "Revenue",
+   "label": "Operating days per car per month",
+   "unit": "days",
+   "worst": 24,
+   "base": 26,
+   "best": 28,
+   "comment": "Six days a week, minus maintenance days.",
+   "source": "1 - Assumptions/01_Revenue.md"
+  },
+  {
+   "key": "shifts",
+   "section": "Revenue",
+   "label": "Shifts per car per day",
+   "unit": "shifts",
+   "worst": 1.5,
+   "base": 2,
+   "best": 2,
+   "comment": "Two shifts spread the fixed vehicle cost over more hours (IW two-shift model).",
+   "source": "1 - Assumptions/01_Revenue.md"
+  },
+  {
+   "key": "hshift",
+   "section": "Revenue",
+   "label": "Online hours per shift",
+   "unit": "h",
+   "worst": 8,
+   "base": 8,
+   "best": 9,
+   "comment": "Hours logged in to the Uber app per shift.",
+   "source": "1 - Assumptions/01_Revenue.md"
+  },
+  {
+   "key": "upl",
+   "section": "Revenue",
+   "label": "Paid hours per online hour",
+   "unit": "x",
+   "worst": 1.1,
+   "base": 1.08,
+   "best": 1.05,
+   "comment": "Handover, fuelling, cleaning and waiting at the seat are paid but not online.",
+   "source": "1 - Assumptions/01_Revenue.md"
+  },
+  {
+   "key": "r1",
+   "section": "Revenue",
+   "label": "Ramp-up: revenue efficiency in launch month 1",
+   "unit": "%",
+   "worst": 0.5,
+   "base": 0.6,
+   "best": 0.7,
+   "comment": "New fleet account gets fewer requests at first.",
+   "source": "1 - Assumptions/01_Revenue.md"
+  },
+  {
+   "key": "r2",
+   "section": "Revenue",
+   "label": "Ramp-up: revenue efficiency in launch month 2",
+   "unit": "%",
+   "worst": 0.7,
+   "base": 0.8,
+   "best": 0.9,
+   "comment": "As above.",
+   "source": "1 - Assumptions/01_Revenue.md"
+  },
+  {
+   "key": "r3",
+   "section": "Revenue",
+   "label": "Ramp-up: revenue efficiency in launch month 3",
+   "unit": "%",
+   "worst": 0.85,
+   "base": 0.9,
+   "best": 1,
+   "comment": "100 % from month 4.",
+   "source": "1 - Assumptions/01_Revenue.md"
+  },
+  {
+   "key": "fee",
+   "section": "Platform and VAT",
+   "label": "Uber service fee (% of net fare)",
+   "unit": "%",
+   "worst": 0.3,
+   "base": 0.275,
+   "best": 0.25,
+   "comment": "Standard 25 %; Heidelberg data 29.75 % incl. Generalunternehmer.",
+   "source": "https://www.heise.de/hintergrund/Missing-Link-Taxi-vs-Uber-Loesen-Mindesttarife-fuer-Mietwagen-den-Streit-10751703.html"
+  },
+  {
+   "key": "gufee",
+   "section": "Platform and VAT",
+   "label": "Generalunternehmer fee (% of net fare, if switch = 1)",
+   "unit": "%",
+   "worst": 0.1,
+   "base": 0.075,
+   "best": 0.05,
+   "comment": "Not published; to be asked at Uber Greenlight Frankfurt.",
+   "source": "1 - Assumptions/02_Platform.md"
+  },
+  {
+   "key": "vat",
+   "section": "Platform and VAT",
+   "label": "VAT rate on Mietwagen rides and fuel",
+   "unit": "%",
+   "worst": 0.19,
+   "base": 0.19,
+   "best": 0.19,
+   "comment": "Mietwagen always 19 %; the 7 % rate is for taxis only (UStAE 12.13 (8)).",
+   "source": "https://www.ihk.de/rheinhessen/starthilfe/gewerberechtliche-vorschriften/strassenpersonenverkehr/was-unterscheidet-den-taxi-vom-mietwagenverkehr--3465600"
+  },
+  {
+   "key": "wage",
+   "section": "Drivers",
+   "label": "Driver gross hourly wage",
+   "unit": "EUR/h",
+   "worst": 15.5,
+   "base": 14.6,
+   "best": 14.6,
+   "comment": "Minimum wage 14.60 EUR from 01.01.2027; worst case pays a premium to find drivers.",
+   "source": "https://dserver.bundestag.de/btd/21/014/2101403.pdf"
+  },
+  {
+   "key": "night",
+   "section": "Drivers",
+   "label": "Night and holiday surcharge (uplift on wages)",
+   "unit": "%",
+   "worst": 0.04,
+   "base": 0.0325,
+   "best": 0.025,
+   "comment": "IW: 13 % of hours at night x 25 % surcharge = 3.25 %.",
+   "source": "1 - Assumptions/03_Drivers.md"
+  },
+  {
+   "key": "sv",
+   "section": "Drivers",
+   "label": "Employer social security contributions",
+   "unit": "%",
+   "worst": 0.255,
+   "base": 0.245,
+   "best": 0.235,
+   "comment": "Audit: was 23.5 %. 2027: pension 9.3, unempl. 1.3, health 7.3 + 1.45 (avg add-on 2.9 %), care 1.8, U1/U2/U3 ~2.5-3.5.",
+   "source": "https://www.bundesgesundheitsministerium.de/presse/pressemitteilungen/zusatzbeitragssatz-gkv-2027-festgelegt"
+  },
+  {
+   "key": "bg",
+   "section": "Drivers",
+   "label": "BG Verkehr accident insurance (% of wages)",
+   "unit": "%",
+   "worst": 0.018,
+   "base": 0.016,
+   "best": 0.014,
+   "comment": "Hazard class 5.65 x contribution base ~2.9 / 1,000.",
+   "source": "https://www.bg-verkehr.de/redaktion/medien-und-downloads/informationen/themen/mitgliedschaft-und-beitrag/25-gefahrtarif-2019.pdf"
+  },
+  {
+   "key": "absn",
+   "section": "Drivers",
+   "label": "Paid absence uplift (holiday, sick pay)",
+   "unit": "%",
+   "worst": 0.17,
+   "base": 0.15,
+   "best": 0.13,
+   "comment": "24 days holiday (~10.5 %) plus sick pay.",
+   "source": "1 - Assumptions/03_Drivers.md"
+  },
+  {
+   "key": "fte",
+   "section": "Drivers",
+   "label": "Paid hours per driver FTE per month",
+   "unit": "h",
+   "worst": 165,
+   "base": 165,
+   "best": 165,
+   "comment": "Used to count drivers for payroll and recruiting.",
+   "source": "1 - Assumptions/03_Drivers.md"
+  },
+  {
+   "key": "wesc",
+   "section": "Drivers",
+   "label": "Wage increase from January 2028",
+   "unit": "%",
+   "worst": 0.05,
+   "base": 0.03,
+   "best": 0.02,
+   "comment": "New: minimum wage for 2028 not yet set (Mindestlohnkommission decides mid-2027).",
+   "source": "1 - Assumptions/03_Drivers.md"
+  },
+  {
+   "key": "payroll",
+   "section": "Drivers",
+   "label": "Payroll fee per driver per month",
+   "unit": "EUR",
+   "worst": 35,
+   "base": 30,
+   "best": 25,
+   "comment": "IW: 30 EUR per employee per month.",
+   "source": "1 - Assumptions/03_Drivers.md"
+  },
+  {
+   "key": "recruit",
+   "section": "Drivers",
+   "label": "Recruiting and onboarding per new driver",
+   "unit": "EUR",
+   "worst": 400,
+   "base": 250,
+   "best": 150,
+   "comment": "Ads, P-Schein support (180-300 EUR), onboarding time.",
+   "source": "https://www.mobile.de/magazin/artikel/fuehrerschein/personenbefoerderungsschein"
+  },
+  {
+   "key": "turn",
+   "section": "Drivers",
+   "label": "Driver turnover per year",
+   "unit": "%",
+   "worst": 0.6,
+   "base": 0.4,
+   "best": 0.25,
+   "comment": "Share of drivers replaced per year; high in this sector.",
+   "source": "1 - Assumptions/03_Drivers.md"
+  },
+  {
+   "key": "share",
+   "section": "Drivers",
+   "label": "Revenue share to driver incl. employer costs (if switch = 2)",
+   "unit": "%",
+   "worst": 0.5,
+   "base": 0.45,
+   "best": 0.4,
+   "comment": "Applied to net revenue after platform fees; floored at minimum-wage cost.",
+   "source": "1 - Assumptions/03_Drivers.md"
+  },
+  {
+   "key": "mh",
+   "section": "Drivers",
+   "label": "Marc's online hours per month when he drives (unpaid)",
+   "unit": "h",
+   "worst": 140,
+   "base": 140,
+   "best": 140,
+   "comment": "About one full-time driver. Unpaid work by a 50 % shareholder needs a DRV status check (risk: employee, minimum wage, social security).",
+   "source": "1 - Assumptions/03_Drivers.md"
+  },
+  {
+   "key": "lease",
+   "section": "Vehicle (per car)",
+   "label": "Lease rate per car per month, net (if lease)",
+   "unit": "EUR",
+   "worst": 620,
+   "base": 545,
+   "best": 500,
+   "comment": "Santander for Uber partners: Corolla TS Hybrid incl. meter, unlimited km, 48 m, 543 EUR net.",
+   "source": "https://earn.uber.com/offer/s2dvabaa75emqckvp2mrtjjbs0"
+  },
+  {
+   "key": "lsetup",
+   "section": "Vehicle (per car)",
+   "label": "Lease provisioning and transfer per car, one-off",
+   "unit": "EUR",
+   "worst": 1350,
+   "base": 1150,
+   "best": 900,
+   "comment": "Typical provisioning 1,350 EUR incl. VAT.",
+   "source": "https://www.leasingmarkt.de/leasing/pkw/toyota-corolla/13099371"
+  },
+  {
+   "key": "price",
+   "section": "Vehicle (per car)",
+   "label": "Purchase price per car, net (if buy)",
+   "unit": "EUR",
+   "worst": 30000,
+   "base": 28470,
+   "best": 26000,
+   "comment": "IW: 28,470 EUR Corolla Hybrid with partner discount.",
+   "source": "https://www.iwconsult.de/fileadmin/user_upload/pdfs/2024/uber_in_deutschland_20240926.pdf"
+  },
+  {
+   "key": "life",
+   "section": "Vehicle (per car)",
+   "label": "Useful life of a bought car",
+   "unit": "months",
+   "worst": 30,
+   "base": 36,
+   "best": 48,
+   "comment": "Audit: was 48. At ~90-100k km a year a car reaches ~300k km in about 3 years.",
+   "source": "1 - Assumptions/04_Vehicle.md"
+  },
+  {
+   "key": "resid",
+   "section": "Vehicle (per car)",
+   "label": "Residual value at end of life (% of price)",
+   "unit": "%",
+   "worst": 0.05,
+   "base": 0.1,
+   "best": 0.15,
+   "comment": "~300k km hybrids; Santander lease residual ~3,100 EUR net (~11 %).",
+   "source": "https://earn.uber.com/offer/s2dvabaa75emqckvp2mrtjjbs0"
+  },
+  {
+   "key": "lrate",
+   "section": "Vehicle (per car)",
+   "label": "Car loan interest rate p.a. (if buy)",
+   "unit": "%",
+   "worst": 0.07,
+   "base": 0.0587,
+   "best": 0.05,
+   "comment": "IW: 5.875 %; 100 % financed, annuity over the useful life.",
+   "source": "https://www.iwconsult.de/fileadmin/user_upload/pdfs/2024/uber_in_deutschland_20240926.pdf"
+  },
+  {
+   "key": "kmh",
+   "section": "Vehicle (per car)",
+   "label": "Kilometres per online hour (incl. empty and return km)",
+   "unit": "km/h",
+   "worst": 24,
+   "base": 20,
+   "best": 17,
+   "comment": "Audit: was 22. Heidelberg 75,000 km per car-year (~16-17 km/h); rural seat adds return km.",
+   "source": "1 - Assumptions/04_Vehicle.md"
+  },
+  {
+   "key": "cons",
+   "section": "Vehicle (per car)",
+   "label": "Fuel consumption",
+   "unit": "l/100 km",
+   "worst": 5.5,
+   "base": 5,
+   "best": 4.5,
+   "comment": "Corolla Hybrid WLTP ~4.5-4.6; city traffic and empty runs.",
+   "source": "1 - Assumptions/04_Vehicle.md"
+  },
+  {
+   "key": "fuel",
+   "section": "Vehicle (per car)",
+   "label": "Fuel price per litre, incl. VAT",
+   "unit": "EUR/l",
+   "worst": 2.1,
+   "base": 1.98,
+   "best": 1.85,
+   "comment": "ADAC 11.11.2026: Super E10 1.978 EUR national average.",
+   "source": "https://presse.adac.de/meldungen/adac-ev/verkehr/kraftstoffpreise-super-e10-wieder-unter-2-euro.html"
+  },
+  {
+   "key": "maint",
+   "section": "Vehicle (per car)",
+   "label": "Maintenance, repair and tyres per km",
+   "unit": "EUR/km",
+   "worst": 0.06,
+   "base": 0.046,
+   "best": 0.04,
+   "comment": "IW: 4.6 ct/km incl. 10 % commercial surcharge.",
+   "source": "1 - Assumptions/04_Vehicle.md"
+  },
+  {
+   "key": "ins",
+   "section": "Vehicle (per car)",
+   "label": "Insurance per car per month",
+   "unit": "EUR",
+   "worst": 400,
+   "base": 325,
+   "best": 300,
+   "comment": "FVO via Uber Marktplatz: 325 EUR/month fixed for 1-9 cars, Vollkasko SB 1,000 EUR. IW 298 EUR.",
+   "source": "https://earn.uber.com/de/offer/33wd1p4pwhdx1bckqh9s2kepp0"
+  },
+  {
+   "key": "dmg",
+   "section": "Vehicle (per car)",
+   "label": "Deductibles, damage and fines per car per month",
+   "unit": "EUR",
+   "worst": 150,
+   "base": 80,
+   "best": 30,
+   "comment": "New: 1,000 EUR deductible; about one claim per car-year at ~100k km.",
+   "source": "1 - Assumptions/04_Vehicle.md"
+  },
+  {
+   "key": "wash",
+   "section": "Vehicle (per car)",
+   "label": "Cleaning per car per month",
+   "unit": "EUR",
+   "worst": 70,
+   "base": 52,
+   "best": 35,
+   "comment": "IW: one wash per week at 12 EUR.",
+   "source": "1 - Assumptions/04_Vehicle.md"
+  },
+  {
+   "key": "taxhu",
+   "section": "Vehicle (per car)",
+   "label": "Vehicle tax, HU and meter calibration per car per year",
+   "unit": "EUR",
+   "worst": 300,
+   "base": 240,
+   "best": 200,
+   "comment": "IW: 46 EUR tax + 152.75 EUR HU + 41.65 EUR calibration per year.",
+   "source": "1 - Assumptions/04_Vehicle.md"
+  },
+  {
+   "key": "park",
+   "section": "Vehicle (per car)",
+   "label": "Parking space at the seat per car per month",
+   "unit": "EUR",
+   "worst": 80,
+   "base": 50,
+   "best": 30,
+   "comment": "IW 67.60 EUR in cities; rural seat cheaper.",
+   "source": "1 - Assumptions/04_Vehicle.md"
+  },
+  {
+   "key": "rbf",
+   "section": "Vehicle (per car)",
+   "label": "Broadcasting fee per commercial car per month",
+   "unit": "EUR",
+   "worst": 6.12,
+   "base": 6.12,
+   "best": 6.12,
+   "comment": "One third of the full fee per car (Beitragsservice).",
+   "source": "1 - Assumptions/04_Vehicle.md"
+  },
+  {
+   "key": "telem",
+   "section": "Vehicle (per car)",
+   "label": "Telematics, fleet software and driver phone per car per month",
+   "unit": "EUR",
+   "worst": 50,
+   "base": 35,
+   "best": 20,
+   "comment": "Audit: added driver smartphone and data (~15 EUR). Shift logging, Mindestlohn time records.",
+   "source": "1 - Assumptions/04_Vehicle.md"
+  },
+  {
+   "key": "wsz",
+   "section": "Vehicle (per car)",
+   "label": "Wegstreckenzähler incl. installation per car, one-off",
+   "unit": "EUR",
+   "worst": 1980,
+   "base": 1200,
+   "best": 600,
+   "comment": "Retrofit incl. alarm 1,980 EUR net (Uber Marktplatz); Mietwagen package 2,880 EUR gross; included in some leases.",
+   "source": "https://earn.uber.com/offer/35tesxytwdf9kaz6z0fa73kvr0"
+  },
+  {
+   "key": "adv",
+   "section": "Company fixed costs",
+   "label": "Tax adviser (bookkeeping, payroll admin, accounts) per month",
+   "unit": "EUR",
+   "worst": 450,
+   "base": 350,
+   "best": 250,
+   "comment": "Small UG with bookkeeping ~3,800 EUR/year plus payroll volume.",
+   "source": "https://onlinebilanz.de/?p=19838"
+  },
+  {
+   "key": "disp",
+   "section": "Company fixed costs",
+   "label": "Paid dispatch / admin staff per month",
+   "unit": "EUR",
+   "worst": 900,
+   "base": 300,
+   "best": 0,
+   "comment": "Audit: was 0. 6+ drivers need rosters, time records, payroll input; base = part-time help. 0 if shareholders do it.",
+   "source": "1 - Assumptions/05_Fixed_costs.md"
+  },
+  {
+   "key": "office",
+   "section": "Company fixed costs",
+   "label": "Office / seat rent per month",
+   "unit": "EUR",
+   "worst": 150,
+   "base": 0,
+   "best": 0,
+   "comment": "Seat in an apartment under the existing contract.",
+   "source": "1 - Assumptions/05_Fixed_costs.md"
+  },
+  {
+   "key": "it",
+   "section": "Company fixed costs",
+   "label": "Bank, email, phone, software per month",
+   "unit": "EUR",
+   "worst": 80,
+   "base": 60,
+   "best": 45,
+   "comment": "Finom ~13 EUR, IONOS 1.50 EUR, phone and internet.",
+   "source": "1 - Assumptions/05_Fixed_costs.md"
+  },
+  {
+   "key": "ihk",
+   "section": "Company fixed costs",
+   "label": "IHK contribution per year",
+   "unit": "EUR",
+   "worst": 200,
+   "base": 150,
+   "best": 150,
+   "comment": "2026 paid 150 EUR.",
+   "source": "1 - Assumptions/05_Fixed_costs.md"
+  },
+  {
+   "key": "liab",
+   "section": "Company fixed costs",
+   "label": "Business liability insurance per year",
+   "unit": "EUR",
+   "worst": 400,
+   "base": 300,
+   "best": 200,
+   "comment": "Broker estimate.",
+   "source": "1 - Assumptions/05_Fixed_costs.md"
+  },
+  {
+   "key": "misc",
+   "section": "Company fixed costs",
+   "label": "Other overheads per month",
+   "unit": "EUR",
+   "worst": 100,
+   "base": 50,
+   "best": 25,
+   "comment": "Postage, small items.",
+   "source": "1 - Assumptions/05_Fixed_costs.md"
+  },
+  {
+   "key": "lic1",
+   "section": "One-off set-up costs",
+   "label": "Licence fee, first car",
+   "unit": "EUR",
+   "worst": 150,
+   "base": 60,
+   "best": 60,
+   "comment": "Federal frame 50-500 EUR; regular case 60 EUR (Bavaria). RLP to confirm.",
+   "source": "https://www.bayernportal.de/dokumente/leistung/4584267293142"
+  },
+  {
+   "key": "lic2",
+   "section": "One-off set-up costs",
+   "label": "Licence fee, each further car",
+   "unit": "EUR",
+   "worst": 50,
+   "base": 30,
+   "best": 30,
+   "comment": "As above.",
+   "source": "1 - Assumptions/06_Setup_one_off.md"
+  },
+  {
+   "key": "certs",
+   "section": "One-off set-up costs",
+   "label": "Certificates (Führungszeugnis, GZR, clearances)",
+   "unit": "EUR",
+   "worst": 80,
+   "base": 60,
+   "best": 40,
+   "comment": "13 EUR each plus clearance fees.",
+   "source": "1 - Assumptions/06_Setup_one_off.md"
+  },
+  {
+   "key": "reg",
+   "section": "One-off set-up costs",
+   "label": "Registration and plates per car",
+   "unit": "EUR",
+   "worst": 150,
+   "base": 100,
+   "best": 80,
+   "comment": "Rhein-Pfalz-Kreis registration.",
+   "source": "1 - Assumptions/06_Setup_one_off.md"
+  },
+  {
+   "key": "legal",
+   "section": "One-off set-up costs",
+   "label": "Initial legal and tax advice (contracts, DRV status check)",
+   "unit": "EUR",
+   "worst": 1500,
+   "base": 800,
+   "best": 400,
+   "comment": "Driver contracts, shareholder agreement, status check.",
+   "source": "1 - Assumptions/06_Setup_one_off.md"
+  },
+  {
+   "key": "buffer",
+   "section": "One-off set-up costs",
+   "label": "Minimum cash buffer to keep",
+   "unit": "EUR",
+   "worst": 3000,
+   "base": 2500,
+   "best": 2000,
+   "comment": "Floor for the funding need calculation.",
+   "source": "1 - Assumptions/06_Setup_one_off.md"
+  },
+  {
+   "key": "launch",
+   "section": "Timing",
+   "label": "Launch month (first paid ride), model month number",
+   "unit": "month",
+   "worst": 9,
+   "base": 7,
+   "best": 5,
+   "comment": "Licence application Feb-Mar 2027 + ~3 months processing.",
+   "source": "1 - Assumptions/07_Timing.md"
+  },
+  {
+   "key": "vlead",
+   "section": "Timing",
+   "label": "Cars and insurance start before launch",
+   "unit": "months",
+   "worst": 1,
+   "base": 1,
+   "best": 0,
+   "comment": "Registration, meter install, inspection.",
+   "source": "1 - Assumptions/07_Timing.md"
+  },
+  {
+   "key": "alead",
+   "section": "Timing",
+   "label": "Tax adviser starts before launch",
+   "unit": "months",
+   "worst": 2,
+   "base": 1,
+   "best": 1,
+   "comment": "Payroll set-up.",
+   "source": "1 - Assumptions/07_Timing.md"
+  },
+  {
+   "key": "kst",
+   "section": "Tax and financing",
+   "label": "Corporate tax incl. solidarity surcharge",
+   "unit": "%",
+   "worst": 0.1583,
+   "base": 0.1583,
+   "best": 0.1583,
+   "comment": "15 % + 5.5 % solidarity surcharge.",
+   "source": "1 - Assumptions/08_Tax_and_financing.md"
+  },
+  {
+   "key": "gmz",
+   "section": "Tax and financing",
+   "label": "Trade tax base rate (Steuermesszahl)",
+   "unit": "%",
+   "worst": 0.035,
+   "base": 0.035,
+   "best": 0.035,
+   "comment": "3.5 % for corporations.",
+   "source": "1 - Assumptions/08_Tax_and_financing.md"
+  },
+  {
+   "key": "hebe",
+   "section": "Tax and financing",
+   "label": "Trade tax rate Hochdorf-Assenheim (Hebesatz)",
+   "unit": "%",
+   "worst": 3.8,
+   "base": 3.65,
+   "best": 3.65,
+   "comment": "365 % (Destatis 2024).",
+   "source": "https://www.papierkram.de/gewerbesteuer/hebesatz/rheinland-pfalz/hochdorf-assenheim-5009/"
+  },
+  {
+   "key": "cash0",
+   "section": "Tax and financing",
+   "label": "Opening cash 1 Jan 2027 (Finom)",
+   "unit": "EUR",
+   "worst": 1164.06,
+   "base": 1164.06,
+   "best": 1164.06,
+   "comment": "Balance stated by David on 28.11.2026.",
+   "source": "1 - Assumptions/08_Tax_and_financing.md"
+  },
+  {
+   "key": "inj",
+   "section": "Tax and financing",
+   "label": "Planned shareholder injection in month 1",
+   "unit": "EUR",
+   "worst": 0,
+   "base": 0,
+   "best": 0,
+   "comment": "Set after reading the funding need.",
+   "source": "1 - Assumptions/08_Tax_and_financing.md"
+  },
+  {
+   "key": "eq1",
+   "section": "Tax and financing",
+   "label": "Equity proof: first car",
+   "unit": "EUR",
+   "worst": 2250,
+   "base": 2250,
+   "best": 2250,
+   "comment": "PBZugV: 2,250 EUR first car.",
+   "source": "https://www.bayernportal.de/dokumente/leistung/4584267293142"
+  },
+  {
+   "key": "eq2",
+   "section": "Tax and financing",
+   "label": "Equity proof: each further car",
+   "unit": "EUR",
+   "worst": 1250,
+   "base": 1250,
+   "best": 1250,
+   "comment": "1,250 EUR each further car.",
+   "source": "1 - Assumptions/08_Tax_and_financing.md"
+  },
+  {
+   "key": "dhours",
+   "section": "Tax and financing",
+   "label": "David's hours per week on K&E",
+   "unit": "h",
+   "worst": 8,
+   "base": 5,
+   "best": 3,
+   "comment": "Used for the effective hourly return.",
+   "source": "1 - Assumptions/08_Tax_and_financing.md"
+  }
+ ],
+ "unit_economics": {
+  "per_car_month": [
+   {
+    "key": "hours",
+    "label": "Online hours per car per month",
+    "unit": "h",
+    "values": {
+     "worst": 128.21,
+     "base": 132.85,
+     "best": 139.06
+    }
+   },
+   {
+    "key": "trips",
+    "label": "Trips per car per month",
+    "unit": "trips",
+    "values": {
+     "worst": 141.03,
+     "base": 199.28,
+     "best": 278.13
+    }
+   },
+   {
+    "key": "km",
+    "label": "Kilometres per car per month",
+    "unit": "km",
+    "values": {
+     "worst": 3076.92,
+     "base": 2657.0,
+     "best": 2364.1
+    }
+   },
+   {
+    "key": "gross",
+    "label": "Gross fares incl. VAT",
+    "unit": "EUR",
+    "values": {
+     "worst": 1847.44,
+     "base": 2789.86,
+     "best": 4311.0
+    }
+   },
+   {
+    "key": "vatamt",
+    "label": "less VAT",
+    "unit": "EUR",
+    "values": {
+     "worst": -294.97,
+     "base": -445.44,
+     "best": -688.31
+    }
+   },
+   {
+    "key": "netfare",
+    "label": "Net fares",
+    "unit": "EUR",
+    "values": {
+     "worst": 1552.47,
+     "base": 2344.42,
+     "best": 3622.69
+    }
+   },
+   {
+    "key": "uber",
+    "label": "less Uber service fee",
+    "unit": "EUR",
+    "values": {
+     "worst": -465.74,
+     "base": -644.71,
+     "best": -905.67
+    }
+   },
+   {
+    "key": "gu",
+    "label": "less Generalunternehmer fee",
+    "unit": "EUR",
+    "values": {
+     "worst": 0,
+     "base": 0,
+     "best": 0
+    }
+   },
+   {
+    "key": "incent",
+    "label": "plus platform incentives",
+    "unit": "EUR",
+    "values": {
+     "worst": 0,
+     "base": 351.66,
+     "best": 1086.81
+    }
+   },
+   {
+    "key": "ads_c",
+    "label": "plus car-advertising bonus",
+    "unit": "EUR",
+    "values": {
+     "worst": 0,
+     "base": 0,
+     "best": 150
+    }
+   },
+   {
+    "key": "netrev",
+    "label": "Net revenue to K&E",
+    "unit": "EUR",
+    "values": {
+     "worst": 1086.73,
+     "base": 2051.36,
+     "best": 3953.82
+    }
+   },
+   {
+    "key": "drv",
+    "label": "Driver costs (selected model)",
+    "unit": "EUR",
+    "values": {
+     "worst": -3440.93,
+     "base": -3174.81,
+     "best": -3112.19
+    }
+   },
+   {
+    "key": "var",
+    "label": "Variable vehicle costs",
+    "unit": "EUR",
+    "values": {
+     "worst": -483.26,
+     "base": -343.27,
+     "best": -259.95
+    }
+   },
+   {
+    "key": "leasec",
+    "label": "Lease (if lease)",
+    "unit": "EUR",
+    "values": {
+     "worst": -620,
+     "base": -545,
+     "best": -500
+    }
+   },
+   {
+    "key": "deprc",
+    "label": "Depreciation (if buy)",
+    "unit": "EUR",
+    "values": {
+     "worst": 0,
+     "base": 0,
+     "best": 0
+    }
+   },
+   {
+    "key": "intc",
+    "label": "Average loan interest (if buy)",
+    "unit": "EUR",
+    "values": {
+     "worst": 0,
+     "base": 0,
+     "best": 0
+    }
+   },
+   {
+    "key": "insc",
+    "label": "Insurance",
+    "unit": "EUR",
+    "values": {
+     "worst": -400,
+     "base": -325,
+     "best": -300
+    }
+   },
+   {
+    "key": "dmgc",
+    "label": "Deductibles, damage and fines",
+    "unit": "EUR",
+    "values": {
+     "worst": -150,
+     "base": -80,
+     "best": -30
+    }
+   },
+   {
+    "key": "vfix",
+    "label": "Fixed vehicle costs",
+    "unit": "EUR",
+    "values": {
+     "worst": -1401.12,
+     "base": -1113.12,
+     "best": -937.79
+    }
+   },
+   {
+    "key": "contrib",
+    "label": "Contribution per car per month",
+    "unit": "EUR",
+    "values": {
+     "worst": -4238.58,
+     "base": -2579.83,
+     "best": -356.1
+    }
+   },
+   {
+    "key": "fleet_c",
+    "label": "Contribution of the fleet",
+    "unit": "EUR",
+    "values": {
+     "worst": -8477.15,
+     "base": -5159.66,
+     "best": -712.21
+    }
+   },
+   {
+    "key": "cfix",
+    "label": "Company fixed costs",
+    "unit": "EUR",
+    "values": {
+     "worst": -1730,
+     "base": -797.5,
+     "best": -349.17
+    }
+   },
+   {
+    "key": "op",
+    "label": "Operating result before tax per month",
+    "unit": "EUR",
+    "values": {
+     "worst": -10207.15,
+     "base": -5957.16,
+     "best": -1061.37
+    }
+   },
+   {
+    "key": "be_rev",
+    "label": "Break-even gross fare per online hour (at planned hours)",
+    "unit": "EUR/h",
+    "values": {
+     "worst": 82.08,
+     "base": 51.49,
+     "best": 35.32
+    }
+   }
+  ],
+  "waterfall_per_online_hour": {
+   "worst": [
+    {
+     "label": "Gross fares",
+     "value": 14.41
+    },
+    {
+     "label": "VAT",
+     "value": -2.3
+    },
+    {
+     "label": "Uber fee",
+     "value": -3.63
+    },
+    {
+     "label": "Incentives and ad bonus",
+     "value": 0.0
+    },
+    {
+     "label": "Driver cost",
+     "value": -26.84
+    },
+    {
+     "label": "Fuel and maintenance",
+     "value": -3.77
+    },
+    {
+     "label": "Car fixed costs",
+     "value": -10.93
+    },
+    {
+     "label": "Contribution",
+     "value": -33.06,
+     "total": true
+    }
+   ],
+   "base": [
+    {
+     "label": "Gross fares",
+     "value": 21.0
+    },
+    {
+     "label": "VAT",
+     "value": -3.35
+    },
+    {
+     "label": "Uber fee",
+     "value": -4.85
+    },
+    {
+     "label": "Incentives and ad bonus",
+     "value": 2.65
+    },
+    {
+     "label": "Driver cost",
+     "value": -23.9
+    },
+    {
+     "label": "Fuel and maintenance",
+     "value": -2.58
+    },
+    {
+     "label": "Car fixed costs",
+     "value": -8.38
+    },
+    {
+     "label": "Contribution",
+     "value": -19.42,
+     "total": true
+    }
+   ],
+   "best": [
+    {
+     "label": "Gross fares",
+     "value": 31.0
+    },
+    {
+     "label": "VAT",
+     "value": -4.95
+    },
+    {
+     "label": "Uber fee",
+     "value": -6.51
+    },
+    {
+     "label": "Incentives and ad bonus",
+     "value": 8.9
+    },
+    {
+     "label": "Driver cost",
+     "value": -22.38
+    },
+    {
+     "label": "Fuel and maintenance",
+     "value": -1.87
+    },
+    {
+     "label": "Car fixed costs",
+     "value": -6.74
+    },
+    {
+     "label": "Contribution",
+     "value": -2.56,
+     "total": true
+    }
+   ]
+  }
+ },
+ "sensitivity": {
+  "title": "Contribution per car per month: gross fare per online hour x driver wage",
+  "wages": [
+   14.6,
+   15.5,
+   16.5,
+   17.5,
+   18.5
+  ],
+  "rows": [
+   {
+    "fare_h": 18,
+    "contrib": [
+     -2873.0,
+     -3066.0,
+     -3281.0,
+     -3496.0,
+     -3711.0
+    ]
+   },
+   {
+    "fare_h": 22,
+    "contrib": [
+     -2482.0,
+     -2675.0,
+     -2890.0,
+     -3105.0,
+     -3320.0
+    ]
+   },
+   {
+    "fare_h": 26,
+    "contrib": [
+     -2091.0,
+     -2285.0,
+     -2500.0,
+     -2714.0,
+     -2929.0
+    ]
+   },
+   {
+    "fare_h": 30,
+    "contrib": [
+     -1701.0,
+     -1894.0,
+     -2109.0,
+     -2324.0,
+     -2539.0
+    ]
+   },
+   {
+    "fare_h": 34,
+    "contrib": [
+     -1310.0,
+     -1503.0,
+     -1718.0,
+     -1933.0,
+     -2148.0
+    ]
+   },
+   {
+    "fare_h": 38,
+    "contrib": [
+     -919.0,
+     -1113.0,
+     -1327.0,
+     -1542.0,
+     -1757.0
+    ]
+   },
+   {
+    "fare_h": 42,
+    "contrib": [
+     -528.0,
+     -722.0,
+     -937.0,
+     -1151.0,
+     -1366.0
+    ]
+   },
+   {
+    "fare_h": 46,
+    "contrib": [
+     -138.0,
+     -331.0,
+     -546.0,
+     -761.0,
+     -976.0
+    ]
+   }
+  ],
+  "plan_fare_h_base": 21.0
+ },
+ "monthly": {
+  "worst": {
+   "month": [
+    "2027-01",
+    "2027-02",
+    "2027-03",
+    "2027-04",
+    "2027-05",
+    "2027-06",
+    "2027-07",
+    "2027-08",
+    "2027-09",
+    "2027-10",
+    "2027-11",
+    "2027-12",
+    "2028-01",
+    "2028-02",
+    "2028-03",
+    "2028-04",
+    "2028-05",
+    "2028-06",
+    "2028-07",
+    "2028-08",
+    "2028-09",
+    "2028-10",
+    "2028-11",
+    "2028-12"
+   ],
+   "revenue": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1087.0,
+    1521.0,
+    1847.0,
+    2173.0,
+    2173.0,
+    2173.0,
+    2173.0,
+    2173.0,
+    2173.0,
+    2173.0,
+    2173.0,
+    2173.0,
+    2173.0,
+    2173.0,
+    2173.0,
+    2173.0
+   ],
+   "ebitda": [
+    -230,
+    -230,
+    -230,
+    -230,
+    -230,
+    -2010,
+    -680,
+    -11242.0,
+    -11294.0,
+    -10859.0,
+    -10533.0,
+    -10207.0,
+    -10546.0,
+    -10546.0,
+    -10546.0,
+    -10546.0,
+    -10546.0,
+    -10546.0,
+    -10546.0,
+    -10546.0,
+    -10546.0,
+    -10546.0,
+    -10546.0,
+    -10546.0
+   ],
+   "net_income": [
+    -230,
+    -230,
+    -230,
+    -230,
+    -230,
+    -2010,
+    -680,
+    -11242.0,
+    -11294.0,
+    -10859.0,
+    -10533.0,
+    -10207.0,
+    -10546.0,
+    -10546.0,
+    -10546.0,
+    -10546.0,
+    -10546.0,
+    -10546.0,
+    -10546.0,
+    -10546.0,
+    -10546.0,
+    -10546.0,
+    -10546.0,
+    -10546.0
+   ],
+   "closing_cash": [
+    934.0,
+    704.0,
+    474.0,
+    244.0,
+    14.0,
+    -1996.0,
+    -2676.0,
+    -13918.0,
+    -25212.0,
+    -36071.0,
+    -46604.0,
+    -56812.0,
+    -67357.0,
+    -77903.0,
+    -88449.0,
+    -98995.0,
+    -109540.0,
+    -120086.0,
+    -130632.0,
+    -141178.0,
+    -151723.0,
+    -162269.0,
+    -172815.0,
+    -183361.0
+   ],
+   "cum_cash_flow": [
+    -230,
+    -460,
+    -690,
+    -920,
+    -1150,
+    -3160,
+    -3840,
+    -15082.0,
+    -26376.0,
+    -37235.0,
+    -47768.0,
+    -57976.0,
+    -68521.0,
+    -79067.0,
+    -89613.0,
+    -100159.0,
+    -110704.0,
+    -121250.0,
+    -131796.0,
+    -142342.0,
+    -152887.0,
+    -163433.0,
+    -173979.0,
+    -184525.0
+   ]
+  },
+  "base": {
+   "month": [
+    "2027-01",
+    "2027-02",
+    "2027-03",
+    "2027-04",
+    "2027-05",
+    "2027-06",
+    "2027-07",
+    "2027-08",
+    "2027-09",
+    "2027-10",
+    "2027-11",
+    "2027-12",
+    "2028-01",
+    "2028-02",
+    "2028-03",
+    "2028-04",
+    "2028-05",
+    "2028-06",
+    "2028-07",
+    "2028-08",
+    "2028-09",
+    "2028-10",
+    "2028-11",
+    "2028-12"
+   ],
+   "revenue": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    2462.0,
+    3282.0,
+    3692.0,
+    4103.0,
+    4103.0,
+    4103.0,
+    4103.0,
+    4103.0,
+    4103.0,
+    4103.0,
+    4103.0,
+    4103.0,
+    4103.0,
+    4103.0,
+    4103.0,
+    4103.0,
+    4103.0,
+    4103.0
+   ],
+   "ebitda": [
+    -148.0,
+    -148.0,
+    -148.0,
+    -1098.0,
+    -148.0,
+    -8124.0,
+    -7598.0,
+    -6778.0,
+    -6367.0,
+    -5957.0,
+    -5957.0,
+    -5957.0,
+    -6145.0,
+    -6145.0,
+    -6145.0,
+    -6145.0,
+    -6145.0,
+    -6145.0,
+    -6145.0,
+    -6145.0,
+    -6145.0,
+    -6145.0,
+    -6145.0,
+    -6145.0
+   ],
+   "net_income": [
+    -148.0,
+    -148.0,
+    -148.0,
+    -1098.0,
+    -148.0,
+    -8124.0,
+    -7598.0,
+    -6778.0,
+    -6367.0,
+    -5957.0,
+    -5957.0,
+    -5957.0,
+    -6145.0,
+    -6145.0,
+    -6145.0,
+    -6145.0,
+    -6145.0,
+    -6145.0,
+    -6145.0,
+    -6145.0,
+    -6145.0,
+    -6145.0,
+    -6145.0,
+    -6145.0
+   ],
+   "closing_cash": [
+    1017.0,
+    869.0,
+    722.0,
+    -376.0,
+    -523.0,
+    -8647.0,
+    -16245.0,
+    -23023.0,
+    -29391.0,
+    -35348.0,
+    -41305.0,
+    -47262.0,
+    -53407.0,
+    -59553.0,
+    -65698.0,
+    -71843.0,
+    -77989.0,
+    -84134.0,
+    -90280.0,
+    -96425.0,
+    -102570.0,
+    -108716.0,
+    -114861.0,
+    -121006.0
+   ],
+   "cum_cash_flow": [
+    -148.0,
+    -295,
+    -442.0,
+    -1540,
+    -1688.0,
+    -9811.0,
+    -17409.0,
+    -24187.0,
+    -30555.0,
+    -36512.0,
+    -42469.0,
+    -48426.0,
+    -54571.0,
+    -60717.0,
+    -66862.0,
+    -73008.0,
+    -79153.0,
+    -85298.0,
+    -91444.0,
+    -97589.0,
+    -103734.0,
+    -109880.0,
+    -116025.0,
+    -122170.0
+   ]
+  },
+  "best": {
+   "month": [
+    "2027-01",
+    "2027-02",
+    "2027-03",
+    "2027-04",
+    "2027-05",
+    "2027-06",
+    "2027-07",
+    "2027-08",
+    "2027-09",
+    "2027-10",
+    "2027-11",
+    "2027-12",
+    "2028-01",
+    "2028-02",
+    "2028-03",
+    "2028-04",
+    "2028-05",
+    "2028-06",
+    "2028-07",
+    "2028-08",
+    "2028-09",
+    "2028-10",
+    "2028-11",
+    "2028-12"
+   ],
+   "revenue": [
+    0,
+    0,
+    0,
+    0,
+    5535.0,
+    7117.0,
+    7908.0,
+    7908.0,
+    7908.0,
+    7908.0,
+    7908.0,
+    7908.0,
+    7908.0,
+    7908.0,
+    7908.0,
+    7908.0,
+    7908.0,
+    7908.0,
+    7908.0,
+    7908.0,
+    7908.0,
+    7908.0,
+    7908.0,
+    7908.0
+   ],
+   "ebitda": [
+    -99.0,
+    -629.0,
+    -99.0,
+    -349.0,
+    -6894.0,
+    -1852.0,
+    -1061.0,
+    -1061.0,
+    -1061.0,
+    -1061.0,
+    -1061.0,
+    -1061.0,
+    -1185.0,
+    -1185.0,
+    -1185.0,
+    -1185.0,
+    -1185.0,
+    -1185.0,
+    -1185.0,
+    -1185.0,
+    -1185.0,
+    -1185.0,
+    -1185.0,
+    -1185.0
+   ],
+   "net_income": [
+    -99.0,
+    -629.0,
+    -99.0,
+    -349.0,
+    -6894.0,
+    -1852.0,
+    -1061.0,
+    -1061.0,
+    -1061.0,
+    -1061.0,
+    -1061.0,
+    -1061.0,
+    -1185.0,
+    -1185.0,
+    -1185.0,
+    -1185.0,
+    -1185.0,
+    -1185.0,
+    -1185.0,
+    -1185.0,
+    -1185.0,
+    -1185.0,
+    -1185.0,
+    -1185.0
+   ],
+   "closing_cash": [
+    1065.0,
+    436.0,
+    337.0,
+    -13.0,
+    -6906.0,
+    -8758.0,
+    -9820.0,
+    -10881.0,
+    -11943.0,
+    -13004.0,
+    -14065.0,
+    -15127.0,
+    -16311.0,
+    -17496.0,
+    -18681.0,
+    -19866.0,
+    -21050.0,
+    -22235.0,
+    -23420.0,
+    -24605.0,
+    -25789.0,
+    -26974.0,
+    -28159.0,
+    -29343.0
+   ],
+   "cum_cash_flow": [
+    -99.0,
+    -728.0,
+    -828.0,
+    -1177.0,
+    -8070.0,
+    -9922.0,
+    -10984.0,
+    -12045.0,
+    -13107.0,
+    -14168.0,
+    -15229.0,
+    -16291.0,
+    -17475.0,
+    -18660.0,
+    -19845.0,
+    -21030.0,
+    -22214.0,
+    -23399.0,
+    -24584.0,
+    -25769.0,
+    -26953.0,
+    -28138.0,
+    -29323.0,
+    -30508.0
+   ]
+  }
+ },
+ "levers": [
+  {
+   "label": "Base: 2 cars, 2 employed drivers",
+   "changes": {},
+   "contrib_per_car": -2580.0,
+   "company_result_month": -5957.0,
+   "peak_need": 123506.0
+  },
+  {
+   "label": "Buy instead of lease",
+   "changes": {
+    "sw_fin": 2
+   },
+   "contrib_per_car": -2816.0,
+   "company_result_month": -6430.0,
+   "peak_need": 131618.0
+  },
+  {
+   "label": "Incentives 30 % instead of 15 %",
+   "changes": {
+    "inc": 0.3
+   },
+   "contrib_per_car": -2228.0,
+   "company_result_month": -5254.0,
+   "peak_need": 111339.0
+  },
+  {
+   "label": "2.0 trips per hour instead of 1.5",
+   "changes": {
+    "trips_h": 2.0
+   },
+   "contrib_per_car": -1746.0,
+   "company_result_month": -4290.0,
+   "peak_need": 94657.0
+  },
+  {
+   "label": "Fare 16 EUR instead of 14 EUR",
+   "changes": {
+    "fare": 16.0
+   },
+   "contrib_per_car": -2287.0,
+   "company_result_month": -5371.0,
+   "peak_need": 113367.0
+  },
+  {
+   "label": "No paid admin help",
+   "changes": {
+    "disp": 0
+   },
+   "contrib_per_car": -2580.0,
+   "company_result_month": -5657.0,
+   "peak_need": 118106.0
+  },
+  {
+   "label": "Revenue-share driver pay",
+   "changes": {
+    "sw_drv": 2
+   },
+   "contrib_per_car": -2580.0,
+   "company_result_month": -5957.0,
+   "peak_need": 123506.0
+  },
+  {
+   "label": "Wage 15.50 EUR instead of 14.60 EUR",
+   "changes": {
+    "wage": 15.5
+   },
+   "contrib_per_car": -2773.0,
+   "company_result_month": -6344.0,
+   "peak_need": 130606.0
+  }
+ ],
+ "open_questions": [
+  "Uber Greenlight: incentives for new fleet partners in Mannheim/Ludwigshafen, commission, direct partnership without Generalunternehmer?",
+  "Real trips per online hour and fare per trip in Mannheim/Ludwigshafen (ask a local fleet operator).",
+  "Will shareholders drive themselves, and how many hours? DRV status check.",
+  "Are minimum fares planned in Mannheim or Ludwigshafen?"
+ ],
+ "peak_funding": {
+  "definition": "How much money the shareholders would have to put in so that the bank balance never falls below the minimum buffer, if the business runs exactly as modelled for all 24 months (Jan 2027 - Dec 2028). = minimum buffer - lowest month-end cash balance. It is the cumulative loss up to the worst month, not a planned investment: in practice you would stop much earlier.",
+  "not_to_confuse": "'Cash needed before launch' only covers the costs until the first paid ride. Peak funding adds all operating losses after launch.",
+  "bridge": {
+   "worst": {
+    "launch_month": "2027-09",
+    "lowest_cash_month": "2028-12",
+    "steps": [
+     {
+      "label": "Opening cash 1 Jan 2027",
+      "value": 1164
+     },
+     {
+      "label": "Before launch (months 1-8) (company costs, licence, and in worst/base the cars, meters and first hires one month early)",
+      "value": -15082
+     },
+     {
+      "label": "Launch and ramp-up (months 9-11)",
+      "value": -32686
+     },
+     {
+      "label": "Steady operation 2027",
+      "value": -10208
+     },
+     {
+      "label": "Steady operation 2028 (wages +5%)",
+      "value": -126549
+     },
+     {
+      "label": "Lowest cash (2028-12)",
+      "value": -183361,
+      "total": true
+     },
+     {
+      "label": "Minimum buffer to keep",
+      "value": -3000
+     },
+     {
+      "label": "Peak funding need",
+      "value": 186361,
+      "total": true
+     }
+    ]
+   },
+   "base": {
+    "launch_month": "2027-07",
+    "lowest_cash_month": "2028-12",
+    "steps": [
+     {
+      "label": "Opening cash 1 Jan 2027",
+      "value": 1164
+     },
+     {
+      "label": "Before launch (months 1-6) (company costs, licence, and in worst/base the cars, meters and first hires one month early)",
+      "value": -9811
+     },
+     {
+      "label": "Launch and ramp-up (months 7-9)",
+      "value": -20744
+     },
+     {
+      "label": "Steady operation 2027",
+      "value": -17871
+     },
+     {
+      "label": "Steady operation 2028 (wages +3%)",
+      "value": -73744
+     },
+     {
+      "label": "Lowest cash (2028-12)",
+      "value": -121006,
+      "total": true
+     },
+     {
+      "label": "Minimum buffer to keep",
+      "value": -2500
+     },
+     {
+      "label": "Peak funding need",
+      "value": 123506,
+      "total": true
+     }
+    ]
+   },
+   "best": {
+    "launch_month": "2027-05",
+    "lowest_cash_month": "2028-12",
+    "steps": [
+     {
+      "label": "Opening cash 1 Jan 2027",
+      "value": 1164
+     },
+     {
+      "label": "Before launch (months 1-4) (company costs, licence, and in worst/base the cars, meters and first hires one month early)",
+      "value": -1177
+     },
+     {
+      "label": "Launch and ramp-up (months 5-7)",
+      "value": -9807
+     },
+     {
+      "label": "Steady operation 2027",
+      "value": -5307
+     },
+     {
+      "label": "Steady operation 2028 (wages +2%)",
+      "value": -14216
+     },
+     {
+      "label": "Lowest cash (2028-12)",
+      "value": -29343,
+      "total": true
+     },
+     {
+      "label": "Minimum buffer to keep",
+      "value": -2000
+     },
+     {
+      "label": "Peak funding need",
+      "value": 31343,
+      "total": true
+     }
+    ]
+   }
+  }
+ },
+ "model_flow": [
+  {
+   "step": "Inputs",
+   "text": "About 70 assumptions, each with worst / base / best value, commentary and source. The scenario switch picks good, middle or bad assumptions. Separately, the set-up switch picks cars and who drives (Setups sheet: 1-3 cars with one employed driver each, Marc driving, or two shifts per car). Other switches: lease vs. buy, driver pay model, Generalunternehmer."
+  },
+  {
+   "step": "Unit economics (per car per month, steady state)",
+   "text": "Online hours per car = hours the set-up's drivers work (one employed driver ~133 h a month, Marc 140 h) or, for two shifts, days x shifts x hours. Trips = hours x trips per hour. Gross fares = trips x fare. Minus 19 % VAT and Uber fee, plus incentives and ad bonus = net revenue. Minus driver cost (paid hours x wage x surcharges, absence, employer contributions), fuel and maintenance (km based) and fixed car costs = contribution per car."
+  },
+  {
+   "step": "Fleet and company",
+   "text": "Contribution x cars minus company fixed costs (tax adviser, admin, bank/IT, IHK, insurance) = monthly operating result; taxes only if profitable."
+  },
+  {
+   "step": "Set-up and funding",
+   "text": "One-off costs (licence, certificates, legal, registration, meters, lease provisioning, first hires) plus running costs before launch, minus opening cash, plus buffer = cash needed before launch."
+  },
+  {
+   "step": "Monthly model (24 months)",
+   "text": "Applies timing: launch month per scenario, cars one month earlier, ramp-up in the first 3 months, wage increase from 2028, loan if buying. Gives P&L, cash flow and month-end cash."
+  },
+  {
+   "step": "Outputs",
+   "text": "Lowest cash -> peak funding need; payback; 24-month net income; go / no-go criteria. Scenario sheet shows all three scenarios and a fare x wage sensitivity grid."
+  }
+ ]
+}

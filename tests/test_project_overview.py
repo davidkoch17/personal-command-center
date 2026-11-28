@@ -400,3 +400,52 @@ def test_roadmap_derived_phase_states(project: Path) -> None:
     assert [p["state"] for p in data["phases"]] == ["done", "current"]
     data, _ = ov.parse_roadmap({"phases": [{"id": "A"}], "steps": [{"title": "x", "phase": "A", "status": "skipped"}]})
     assert data["current_phase"] is None and data["progress"]["phases_done"] == 1
+
+
+# --- business plan contract B v2 + contract C (model tables) -----------------
+def _bp_folder(project: Path) -> Path:
+    target = project / "6 - Strategie und Business Plan" / "1 - Business Plan"
+    target.mkdir(parents=True)
+    return target
+
+
+def test_bp_summary_v2_passes_through_unchanged(project: Path) -> None:
+    import json
+
+    raw = json.loads((FIXTURES / "bp_summary_v2.json").read_text(encoding="utf-8"))
+    raw["future_field"] = {"kept": True}  # unknown keys must survive
+    target = _bp_folder(project)
+    (target / "bp_summary.json").write_text(json.dumps(raw), encoding="utf-8")
+    data = ov.read_overview("9")
+    assert data["bp_summary_error"] is None
+    assert data["bp_summary"] == raw  # nothing dropped or changed
+    assert data["bp_summary"]["setups"][3]["results"]["best"]["payback"] == 6
+    assert data["bp_vault_dir"] == "1 - Projects/9 - Beispiel/6 - Strategie und Business Plan/1 - Business Plan"
+    assert data["bp_tables_available"] is False
+
+
+def test_bp_model_tables(project: Path) -> None:
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from backend.api import projects as projects_api
+
+    target = _bp_folder(project)
+    (target / "bp_summary.json").write_text((FIXTURES / "bp_summary_v2.json").read_text(encoding="utf-8"), encoding="utf-8")
+    app = FastAPI()
+    app.include_router(projects_api.router, prefix="/api/projects")
+    client = TestClient(app)
+    assert client.get("/api/projects/9/bp-tables").status_code == 404  # summary but no tables yet
+
+    (target / "bp_model_tables.json").write_text((FIXTURES / "bp_model_tables.json").read_text(encoding="utf-8"), encoding="utf-8")
+    assert ov.read_overview("9")["bp_tables_available"] is True
+    body = client.get("/api/projects/9/bp-tables").json()
+    names = [s["name"] for s in body["sheets"]]
+    assert names == ["Cover", "Outputs", "Scenarios", "Inputs", "Setups", "Unit_Economics", "Setup_Funding", "Monthly", "Annual"]
+    ue = next(s for s in body["sheets"] if s["name"] == "Unit_Economics")
+    row = next(r for r in ue["rows"] if r["cells"].get("D", {}).get("d") == "Trips per car per month")
+    assert row["how"].startswith("[Online hours per car per month]") and "[Inputs: Trips per online hour]" in row["how"]
+    assert row["cells"]["I"]["d"] == "199"  # Excel's formatted value, passed through
+
+    (target / "bp_model_tables.json").write_text('{"sheets": 3}', encoding="utf-8")
+    assert client.get("/api/projects/9/bp-tables").status_code == 422

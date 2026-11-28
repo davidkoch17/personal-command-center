@@ -6,11 +6,15 @@ import { Toggle } from "@/components/ui/toggle"
 import { openInOs } from "@/lib/open-in-os"
 import { ddmm, type BpSummary, type Scenario } from "@/hooks/useProjectOverview"
 import { cn } from "@/lib/utils"
+import { passes } from "@/components/projects/business-plan/format"
 
 const NUM = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 2 })
 
-function fmt(value: number | undefined, unit?: string, currency = "EUR"): string {
-  if (value === undefined || value === null || Number.isNaN(value)) return "–"
+/** v1 formatting; text values (e.g. "none in 24 m") pass through unchanged. */
+function fmt(value: number | string | undefined, unit?: string, currency = "EUR"): string {
+  if (value === undefined || value === null) return "–"
+  if (typeof value !== "number") return String(value)
+  if (Number.isNaN(value)) return "–"
   const n = NUM.format(value)
   switch (unit) {
     case "EUR":
@@ -26,27 +30,9 @@ function fmt(value: number | undefined, unit?: string, currency = "EUR"): string
   }
 }
 
-function passes(value: number | undefined, op: string, threshold: number): boolean | null {
-  if (value === undefined || value === null) return null
-  switch (op) {
-    case ">=":
-      return value >= threshold
-    case ">":
-      return value > threshold
-    case "<=":
-      return value <= threshold
-    case "<":
-      return value < threshold
-    case "==":
-      return value === threshold
-    default:
-      return null
-  }
-}
-
 /**
- * Business plan summary from `08_Strategie_Konzept/bp_summary.json` (data
- * contract B): scenario switch, KPI tiles, go-criteria with pass/fail, status
+ * Version 1 business plan summary (`bp_summary.json` without `version` or with
+ * `version: 1`, data contract B): scenario switch, KPI tiles, go-criteria with pass/fail, status
  * badge and the source model file. Read-only; any project may have the file.
  */
 export function BusinessPlanPanel({

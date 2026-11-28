@@ -12,6 +12,7 @@ import { CompactDue, fullDate } from "@/components/todos/due"
 import { PRIORITIES, prio, projectLabel } from "@/components/todos/todo-meta"
 import { useToggleSubtask, useUpdateTodo, type Todo, type TodoFields, type TodoStatus } from "@/hooks/useTodos"
 import { cn } from "@/lib/utils"
+import { useTimeSettings } from "@/hooks/useTime"
 
 export const STATUS_LABEL: Record<TodoStatus, string> = {
   open: "open",
@@ -43,6 +44,8 @@ export function PriorityBadge({ priority, className }: { priority: number; class
 
 /** Project chip: the folder name without its number. */
 export function ProjectChip({ folder, missing }: { folder: string; missing?: boolean }) {
+  // Same fixed project colour as the time charts (time_log.json settings).
+  const color = useTimeSettings().data?.project_meta[folder]?.color
   if (missing) {
     return (
       <Tag variant="warning" title="no project in todos.json — shown under Personal Admin" className="normal-case tracking-normal">
@@ -51,7 +54,8 @@ export function ProjectChip({ folder, missing }: { folder: string; missing?: boo
     )
   }
   return (
-    <span className="inline-flex h-[18px] items-center rounded-sm border border-border bg-bg-panel px-1.5 text-[11px] text-text">
+    <span className="inline-flex h-[18px] items-center gap-1 rounded-sm border border-border bg-bg-panel px-1.5 text-[11px] text-text">
+      {color && <span className="h-1.5 w-1.5 rounded-full" style={{ background: color }} aria-hidden />}
       {projectLabel(folder)}
     </span>
   )

@@ -18,6 +18,7 @@ to HTTP.
 from __future__ import annotations
 
 import asyncio
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -32,11 +33,13 @@ from backend.api import (
     search, skills, reading, system, voice, daily,
     planner, chat, home, captures, research, cashflow, todos, lifeplan,
 )
+from backend.api import time as time_api
 from backend.api import finance
 from modules.briefings import weekly
 from modules.captures import watcher as capture_watcher
 from modules.finance import snapshot_scheduler
 from modules.todos import reminders as todo_reminders
+from modules.time import store as time_store
 
 
 @asynccontextmanager
@@ -53,6 +56,10 @@ async def lifespan(_app: FastAPI):
     Folding the capture/snapshot jobs in here means "dashboard running = the
     capture loop and daily snapshot run" — no separate Windows scheduled tasks.
     """
+    try:  # time_log.json next to todos.json: create it (default settings) if missing
+        time_store.ensure_file()
+    except Exception:  # noqa: BLE001 - never block startup on it
+        logging.getLogger(__name__).warning("could not create time_log.json", exc_info=True)
     tasks = [
         asyncio.create_task(weekly.scheduler_loop()),
         asyncio.create_task(capture_watcher.scheduler_loop()),
@@ -97,6 +104,7 @@ app.include_router(finance.router, prefix="/api/finance", tags=["finance"])
 app.include_router(money.router, prefix="/api/money", tags=["money"])
 app.include_router(cashflow.router, prefix="/api/cashflow", tags=["cashflow"])
 app.include_router(todos.router, prefix="/api/todos", tags=["todos"])
+app.include_router(time_api.router, prefix="/api/time", tags=["time"])
 app.include_router(lifeplan.router, prefix="/api/lifeplan", tags=["lifeplan"])
 app.include_router(watchlist.router, prefix="/api/watchlist", tags=["watchlist"])
 app.include_router(captures.router, prefix="/api/captures", tags=["captures"])

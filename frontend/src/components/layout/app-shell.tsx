@@ -6,6 +6,7 @@ import { Toaster } from "@/components/ui/toaster"
 import { UpdateBanner } from "@/components/ui/update-banner"
 import { Sidebar, MobileNav } from "./sidebar"
 import { Header } from "./header"
+import { NowWorkingBar } from "@/components/time/now-bar"
 import { SearchPalette } from "./search-palette"
 import { PageTransition } from "./page-transition"
 import { JarvisDock } from "@/components/jarvis/jarvis-dock"
@@ -27,6 +28,7 @@ const PAGE_TITLES: Record<string, string> = {
   "/cashflow": "Cash Flow",
   "/projects": "Projects",
   "/todos": "To-dos",
+  "/time": "Time",
   "/background-runs": "Background Runs",
   "/settings": "Settings",
   "/ideas": "Ideas",
@@ -50,6 +52,7 @@ export function AppShell() {
     <TooltipProvider delayDuration={200}>
       <div className="min-h-screen flex flex-col bg-bg text-text">
         <Header onMenuClick={() => setNavOpen(true)} />
+        <NowWorkingBar />
         <div className="flex flex-1 min-h-0">
           <Sidebar />
           <MobileNav open={navOpen} onClose={() => setNavOpen(false)} />

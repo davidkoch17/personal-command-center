@@ -22,6 +22,7 @@ export default {
         danger: "rgb(var(--color-danger) / <alpha-value>)",
         warning: "rgb(var(--color-warning) / <alpha-value>)",
         invest: "rgb(var(--color-invest) / <alpha-value>)",
+        info: "rgb(var(--color-info) / <alpha-value>)",
         text: "rgb(var(--color-text) / <alpha-value>)",
         "text-secondary": "rgb(var(--color-text-secondary) / <alpha-value>)",
         "text-label": "rgb(var(--color-text-label) / <alpha-value>)",

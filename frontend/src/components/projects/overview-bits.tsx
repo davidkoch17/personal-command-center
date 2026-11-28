@@ -4,6 +4,7 @@ import * as SelectPrimitive from "@radix-ui/react-select"
 import { AlarmClock, ChevronDown, Hourglass, MessageSquare } from "lucide-react"
 import { Select, SelectContent, SelectItem } from "@/components/ui/select"
 import { getSeenHandover, setSeenHandover } from "@/hooks/useHandover"
+import { fmtHours, fmtShortClock, useActiveTimer, useLiveSeconds } from "@/hooks/useTime"
 import { Tag } from "@/components/ui/tag"
 import { StatusDot, type StatusColor } from "@/components/ui/status-dot"
 import { InlineMd } from "@/components/ui/inline-markdown"
@@ -124,13 +125,24 @@ export function ProjectOverviewCardView({
   onStatusChange?: (s: OverviewStatus) => void
 }) {
   const newHandover = hasNewHandover(card)
+  const timer = useActiveTimer()
+  const active = timer.data?.active ?? null
+  const live = !!active && active.project === card.folder
+  const seconds = useLiveSeconds(live ? active : null, timer.dataUpdatedAt)
   return (
     <div
       className={cn(
         "panel panel-hover group relative flex h-full flex-col gap-3 transition-colors focus-within:border-border-focus",
         card.review_due && "border-danger/40",
+        live && "outline outline-2 outline-offset-0 outline-accent",
       )}
     >
+      {live && (
+        <span className="absolute -top-2.5 right-3 z-20 inline-flex items-center gap-1.5 rounded-full border border-accent/40 bg-bg-panel px-2 py-0.5 text-[11px] font-medium text-accent shadow-sm">
+          <span className={cn("h-1.5 w-1.5 rounded-full bg-accent", !active?.paused && "animate-pulse")} />
+          Live · <span className="font-mono tabular-nums">{fmtShortClock(seconds)}</span>
+        </span>
+      )}
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 items-start gap-1">
           {handle && <div className="relative z-10 -ml-1">{handle}</div>}
@@ -161,6 +173,7 @@ export function ProjectOverviewCardView({
         <span title="from todos.json">
           {card.todo_open ?? 0} to-dos · {card.todo_session ?? 0} this weekend · {card.todo_waiting ?? 0} waiting
         </span>
+        <span title="tracked time (time_log.json)">{fmtHours(card.time_week_h ?? 0)} this week</span>
         <span className="ml-auto text-text-label">last {ddmm(card.last_touch)}</span>
         {!card.exists && <span className="text-warning">no _overview.md</span>}
       </div>
