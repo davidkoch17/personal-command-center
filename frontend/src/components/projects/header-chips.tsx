@@ -42,9 +42,9 @@ export function stepDone(s: RoadmapStep): boolean {
   return s.status === "done" || s.status === "skipped"
 }
 
-/** Index of the current phase: first phase with any not-done step (−1 = all done). */
+/** Index of the current phase (derived by the backend; −1 = none open). */
 export function currentPhaseIndex(rm: Roadmap): number {
-  return rm.phases.findIndex((p) => rm.steps.some((s) => s.phase === p.id && !stepDone(s)))
+  return rm.current_phase ? rm.phases.findIndex((p) => p.id === rm.current_phase) : -1
 }
 
 /** Titles like "Phase 1 – Decide" would read "Phase 2 of 8 · Phase 1 – Decide": drop the prefix. */

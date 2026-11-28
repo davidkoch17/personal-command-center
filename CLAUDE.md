@@ -102,15 +102,20 @@ Local Streamlit dashboard for David. Reads his Obsidian vault from OneDrive; ren
 ### 2b. Datenvertrag A – `_roadmap.json` im Projektordner (schreibt Chat-Claude, Dashboard liest nur)
 ```json
 { "version": 1, "updated": "YYYY-MM-DD",
-  "phases": [ {"id": "P0", "title": "Foundation", "timing": "2025–2026", "gate": "optional, z. B. Go / no-go"} ],
-  "workstreams": [ {"id": "company", "title": "Company and compliance"} ],
-  "steps": [ {"id": "s-001", "title": "...", "phase": "P1", "workstream": "finance",
+  "phases": [ {"id": "P0", "title": "Foundation", "timing": "2025–2026", "gate": null} ],
+  "workstreams": [ {"id": "vehicle", "title": "Vehicle", "doc": "09_Roadmap/04_Vehicle.md"} ],
+  "steps": [ {"id": "veh-01", "title": "Choose a taxi-ready car", "phase": "P2", "workstream": "vehicle",
               "status": "done|in_progress|open|blocked|skipped", "due": "YYYY-MM-DD|null",
-              "todo_id": "id in todos.json|null", "notes": "markdown|null"} ],
+              "what": "one sentence", "why": "one sentence", "status_note": "one sentence",
+              "todo_id": "id in todos.json|null", "doc": "09_Roadmap/04_Vehicle.md#Choose a taxi-ready car|null"} ],
   "alternative": {"title": "Wind-down (if no-go)", "steps": [ gleiche Form, phase/workstream dürfen null sein ]} }
 ```
-- Aktuelle Phase = erste Phase mit einem nicht erledigten Schritt (`done` und `skipped` zählen als erledigt).
-- Backend: `read_overview()` liefert `roadmap` (geprüftes JSON oder `null`) und `roadmap_error` (Text bei ungültigem JSON); wirft nie. Einträge ohne `id` (Phasen/Workstreams) oder ohne `title` (Schritte) werden ignoriert.
+- Neu (alle optional): `workstream.doc` (Link "doc" am Zeilentitel), `step.what` / `step.why` / `step.status_note` (je ein Satz, als Bullets in der Detailkarte), `step.doc` (Vault-Pfad relativ zum Projektordner, optional `#Überschrift`). `gate` = Raute zwischen dieser und der nächsten Phase, Label darunter.
+- Obsidian-Link: `obsidian://open?vault=David_Work_OS&file=<Projektordner>/<doc>`; eine Überschrift wird als `%23<Überschrift>` an den file-Parameter gehängt (`obsidianDocUrl` in `useProjectOverview.ts`).
+- Phasenzustand wird nie gespeichert, sondern vom Backend aus den Schritten abgeleitet: `done` (hat Schritte, alle `done`/`skipped`), `current` (erste nicht fertige Phase), `future`. Jede Phase bekommt `done` / `total` / `state`, die Roadmap `current_phase` und `progress` ({phases_done, phases, steps_done, steps}). Unbekannter Schritt-Status zählt als `open`.
+- Anzeige: Phasenlinie (Klick auf einen Punkt filtert die Matrix auf diese Spalte), Matrix Workstreams × Phasen (grün = alles erledigt, blau = teilweise/in Arbeit, grau = nicht begonnen, Strich = keine Schritte), Alternative als gestrichelte Zeile, Detailbereich (Standard: aktuelle Phase, alle Workstreams) mit einer Karte pro Schritt; Chip "to-do" nur, wenn `todo_id` in todos.json existiert (öffnet den To-do-Dialog). Unter 640 px: Phasenlinie senkrecht, Matrix als Liste pro Workstream.
+- Backend: `read_overview()` liefert `roadmap` (geprüftes JSON oder `null`) und `roadmap_error` (Text bei ungültigem JSON); wirft nie. Einträge ohne `id` (Phasen/Workstreams) oder ohne `title` (Schritte) werden ignoriert. Ungültiges JSON → kurze Fehlerzeile im Roadmap-Panel und Fallback auf die `## 🗺`-Liste.
+- Tests: `tests/test_project_overview.py` (Parsing + abgeleitete Phasenzustände) mit `tests/fixtures/project_side_files/_roadmap.json`.
 
 ### 2c. Datenvertrag B – `08_Strategie_Konzept/bp_summary.json` (schreibt das Business-Modell, Dashboard liest nur)
 ```json

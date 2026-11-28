@@ -46,8 +46,17 @@ export function parseRoadmap(md: string): Phase[] {
   return phases
 }
 
+/** Short line shown when `_roadmap.json` exists but can't be read (the list below is the fallback). */
+export function RoadmapError({ message }: { message: string }) {
+  return (
+    <p className="mb-3 rounded-sm border border-warning/30 bg-warning/5 px-2 py-1 font-mono text-xs text-warning">
+      could not read {message} · showing the overview list instead
+    </p>
+  )
+}
+
 /** Roadmap: one row per phase with progress; click a phase to drill down into its steps. */
-export function RoadmapPanel({ markdown }: { markdown: string }) {
+export function RoadmapPanel({ markdown, error }: { markdown: string; error?: string | null }) {
   const phases = useMemo(() => parseRoadmap(markdown), [markdown])
   const currentIdx = phases.findIndex((p) => !p.done)
   const [open, setOpen] = useState<Set<number>>(() => new Set(currentIdx >= 0 ? [currentIdx] : []))
@@ -65,6 +74,7 @@ export function RoadmapPanel({ markdown }: { markdown: string }) {
   if (!phases.length) return null
   return (
     <Panel title="roadmap" statusDotColor="accent" meta={`${doneCount}/${phases.length} phases done`}>
+      {error && <RoadmapError message={error} />}
       <ol className="space-y-1.5">
         {phases.map((p, i) => {
           const stepsDone = p.steps.filter((s) => s.done).length

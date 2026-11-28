@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import { Link, useParams } from "react-router-dom"
 import { ChevronDown, ChevronRight, ExternalLink, File, FileText, Folder, Inbox, Send } from "lucide-react"
 import { Panel } from "@/components/ui/panel"
@@ -13,7 +13,7 @@ import { ProjectTodos, StarredTodos, useProjectTodoSplit } from "@/components/to
 import { HeaderChips } from "@/components/projects/header-chips"
 import { RoadmapSwimlane } from "@/components/projects/roadmap-swimlane"
 import { BusinessPlanPanel } from "@/components/projects/business-plan-panel"
-import { RoadmapPanel } from "@/components/projects/roadmap-panel"
+import { RoadmapError, RoadmapPanel } from "@/components/projects/roadmap-panel"
 import {
   ddmm,
   obsidianUrl,
@@ -72,8 +72,11 @@ function OverviewBody({ id, ov }: { id: string; ov: Overview }) {
   const stale = !lastTouch || Date.parse(today) - Date.parse(lastTouch) > 21 * 864e5
   const next = ov.next_action || ov.status_section.next_action
   const setStatus = useSetProjectStatus()
-  const { mine, data: todoData } = useProjectTodoSplit(ov.folder)
-  const todoIds = useMemo(() => new Set((todoData?.tasks ?? []).map((t) => t.id)), [todoData])
+  const { mine } = useProjectTodoSplit(ov.folder)
+  // Vault folder of this project (for Obsidian links to roadmap docs).
+  const vaultDir = ov.overview_vault_path
+    ? ov.overview_vault_path.replace(/\/[^/]*$/, "")
+    : `1 - Projects/${ov.folder}`
 
   // Obsidian [[wikilinks]] anywhere on this page become clickable.
   return (
@@ -156,11 +159,14 @@ function OverviewBody({ id, ov }: { id: string; ov: Overview }) {
 
       {/* 3. Roadmap: _roadmap.json swimlanes, else the ## 🗺 list, else nothing */}
       {ov.roadmap ? (
-        <RoadmapSwimlane roadmap={ov.roadmap} todoIds={todoIds} />
+        <RoadmapSwimlane roadmap={ov.roadmap} vaultDir={vaultDir} />
       ) : ov.roadmap_md ? (
-        <RoadmapPanel markdown={ov.roadmap_md} />
+        <RoadmapPanel markdown={ov.roadmap_md} error={ov.roadmap_error} />
+      ) : ov.roadmap_error ? (
+        <Panel title="roadmap" statusDotColor="warning">
+          <RoadmapError message={ov.roadmap_error} />
+        </Panel>
       ) : null}
-      {ov.roadmap_error && <SideFileError message={ov.roadmap_error} />}
 
       {/* 4. Business plan: bp_summary.json, else the ## 📊 markdown, else nothing */}
       {ov.bp_summary ? (

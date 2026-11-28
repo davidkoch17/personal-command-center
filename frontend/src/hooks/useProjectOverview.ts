@@ -166,15 +166,26 @@ export interface RoadmapStep {
   due?: string | null
   todo_id?: string | null
   notes?: string | null
+  /** One sentence each, shown as bullets in the detail card. */
+  what?: string | null
+  why?: string | null
+  status_note?: string | null
+  /** Vault doc relative to the project folder, optionally "#Heading". */
+  doc?: string | null
 }
+
+export type PhaseState = "done" | "current" | "future"
 
 export interface Roadmap {
   version?: number
   updated?: string
-  phases: { id: string; title: string; timing?: string; gate?: string | null }[]
-  workstreams: { id: string; title: string }[]
+  /** `done` / `total` / `state` are derived by the backend from the steps (never stored). */
+  phases: { id: string; title: string; timing?: string; gate?: string | null; done: number; total: number; state: PhaseState }[]
+  workstreams: { id: string; title: string; doc?: string | null }[]
   steps: RoadmapStep[]
   alternative: { title: string; steps: RoadmapStep[] } | null
+  current_phase: string | null
+  progress: { phases_done: number; phases: number; steps_done: number; steps: number }
 }
 
 // --- `bp_summary.json` (data contract B) ---------------------------------------
@@ -260,9 +271,21 @@ export function useSetProjectStatus() {
   )
 }
 
-/** `obsidian://` deep link for a vault-relative path. */
-export function obsidianUrl(vaultPath: string): string {
-  return `obsidian://open?vault=David_Work_OS&file=${encodeURIComponent(vaultPath)}`
+/**
+ * `obsidian://` deep link for a vault-relative path. With `heading`, the file
+ * parameter becomes `<path>%23<heading>` so Obsidian jumps to that heading.
+ */
+export function obsidianUrl(vaultPath: string, heading?: string | null): string {
+  const file = encodeURIComponent(vaultPath) + (heading ? `%23${encodeURIComponent(heading)}` : "")
+  return `obsidian://open?vault=David_Work_OS&file=${file}`
+}
+
+/** `obsidianUrl` for a doc relative to a project folder, e.g. `09_Roadmap/04_Vehicle.md#Choose a car`. */
+export function obsidianDocUrl(projectVaultDir: string, doc: string): string {
+  const i = doc.indexOf("#")
+  const file = i === -1 ? doc : doc.slice(0, i)
+  const heading = i === -1 ? null : doc.slice(i + 1).trim() || null
+  return obsidianUrl(`${projectVaultDir.replace(/\/+$/, "")}/${file.replace(/^\/+/, "")}`, heading)
 }
 
 /** "2026-11-15" → "15.11." */

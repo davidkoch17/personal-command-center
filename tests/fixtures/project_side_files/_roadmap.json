@@ -2,26 +2,47 @@
   "version": 1,
   "updated": "2026-11-28",
   "phases": [
-    {"id": "P0", "title": "Foundation", "timing": "2025–2026"},
-    {"id": "P1", "title": "January test", "timing": "Dec 2026 – Jan 2027", "gate": "Go / no-go"},
-    {"id": "P2", "title": "Scale", "timing": "2027"}
+    {"id": "P0", "title": "Foundation", "timing": "2025–2026", "gate": null},
+    {"id": "P1", "title": "Decide go / no-go", "timing": "Dec 2026", "gate": "Go / no-go"},
+    {"id": "P2", "title": "January test", "timing": "Jan 2027", "gate": null}
   ],
   "workstreams": [
-    {"id": "company", "title": "Company and compliance"},
-    {"id": "finance", "title": "Finance"}
+    {"id": "company", "title": "Company and compliance", "doc": "09_Roadmap/01_Company.md"},
+    {"id": "finance", "title": "Finance and tax", "doc": "09_Roadmap/02_Finance.md"},
+    {"id": "vehicle", "title": "Vehicle"}
   ],
   "steps": [
-    {"id": "s-001", "title": "Register company", "phase": "P0", "workstream": "company", "status": "done", "due": null, "todo_id": null, "notes": null},
-    {"id": "s-002", "title": "Zero VAT returns", "phase": "P0", "workstream": "finance", "status": "done", "due": null, "todo_id": null, "notes": null},
-    {"id": "s-003", "title": "Reply to tax office", "phase": "P1", "workstream": "finance", "status": "in_progress", "due": "2026-11-29", "todo_id": "finanzamt-speyer-ke", "notes": "Find the letter first"},
-    {"id": "s-004", "title": "Re-file licence", "phase": "P1", "workstream": "company", "status": "blocked", "due": null, "todo_id": null, "notes": null},
-    {"id": "s-005", "title": "Second car", "phase": "P2", "workstream": "finance", "status": "open", "due": null, "todo_id": null, "notes": null},
-    {"broken": "step without title is dropped"}
+    {"id": "co-01", "title": "Register company", "phase": "P0", "workstream": "company", "status": "done", "due": null,
+     "what": "UG registered at AG Ludwigshafen.", "why": "Legal entity for the licence.", "status_note": "Done in 2025.",
+     "todo_id": null, "doc": null},
+    {"id": "fin-01", "title": "Zero VAT returns", "phase": "P0", "workstream": "finance", "status": "skipped", "due": null,
+     "what": "Quarterly zero returns.", "why": "Keep the tax office quiet.", "status_note": "Covered by the tax adviser.",
+     "todo_id": null, "doc": null},
+    {"id": "fin-02", "title": "Reply to tax office", "phase": "P1", "workstream": "finance", "status": "in_progress", "due": "2026-11-29",
+     "what": "Answer the Speyer letter.", "why": "Avoid an estimate.", "status_note": "Letter not found yet.",
+     "todo_id": "finanzamt-speyer-ke", "doc": "09_Roadmap/02_Finance.md#Reply to tax office"},
+    {"id": "co-02", "title": "Call Marc", "phase": "P1", "workstream": "company", "status": "open", "due": "2026-12-05",
+     "what": "Ask what he can commit.", "why": "Go / no-go needs his answer.", "status_note": "Not called yet.",
+     "todo_id": "does-not-exist", "doc": null},
+    {"id": "co-03", "title": "Re-file licence", "phase": "P1", "workstream": "company", "status": "blocked", "due": null,
+     "what": "Licence application to the district.", "why": "No rides without it.", "status_note": "Waiting for the decision.",
+     "todo_id": null, "doc": null},
+    {"id": "veh-01", "title": "Choose a taxi-ready car", "phase": "P2", "workstream": "vehicle", "status": "open", "due": null,
+     "what": "Pick the car for the test.", "why": "Needed for the January test.", "status_note": "Shortlist pending.",
+     "todo_id": null, "doc": "09_Roadmap/04_Vehicle.md#Choose a taxi-ready car"},
+    {"id": "veh-02", "title": "Insurance quote", "phase": "P2", "workstream": "vehicle", "status": "open", "due": null,
+     "todo_id": null, "doc": null},
+    {"id": "fin-03", "title": "Test budget", "phase": "P2", "workstream": "finance", "status": "weird-status", "due": null,
+     "todo_id": null, "doc": null},
+    {"broken": "a step without title is dropped"}
   ],
   "alternative": {
     "title": "Wind-down (if no-go)",
     "steps": [
-      {"id": "a-001", "title": "Shareholder resolution", "phase": null, "workstream": null, "status": "open", "due": null, "todo_id": null, "notes": null}
+      {"id": "alt-01", "title": "Shareholder resolution", "phase": null, "workstream": null, "status": "open", "due": null,
+       "what": "Resolve to dissolve the UG.", "why": "Clean exit.", "status_note": "Only if no-go.", "todo_id": null, "doc": null},
+      {"id": "alt-02", "title": "Deregister trade", "phase": null, "workstream": null, "status": "open", "due": null,
+       "todo_id": null, "doc": null}
     ]
   }
 }

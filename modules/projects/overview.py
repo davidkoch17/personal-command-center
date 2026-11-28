@@ -418,21 +418,64 @@ def _read_json(path: Path) -> tuple[Any, str | None]:
         return None, f"{path.name}: {exc}"
 
 
+ROADMAP_STEP_STATUSES = ("done", "in_progress", "open", "blocked", "skipped")
+_STEP_DONE = ("done", "skipped")
+
+
+def _clean_step(step: dict[str, Any]) -> dict[str, Any]:
+    """A step as written, with an unknown/missing status normalised to ``open``."""
+    out = dict(step)
+    if out.get("status") not in ROADMAP_STEP_STATUSES:
+        out["status"] = "open"
+    return out
+
+
+def _valid_steps(raw: Any) -> list[dict[str, Any]]:
+    return [_clean_step(st) for st in raw or [] if isinstance(st, dict) and st.get("title")]
+
+
 def parse_roadmap(data: Any) -> tuple[dict[str, Any] | None, str | None]:
-    """Validate the ``_roadmap.json`` shape loosely; unknown keys pass through."""
+    """Validate ``_roadmap.json`` loosely and derive phase states (never stored in the file).
+
+    Unknown keys pass through (``what``, ``why``, ``status_note``, ``doc`` ...).
+    Each phase gets ``done`` / ``total`` step counts and ``state``:
+    ``done`` (has steps, all done or skipped), ``current`` (first phase that is
+    not done) or ``future``. The top level gets ``current_phase`` (id or None)
+    and ``progress`` ({phases_done, phases, steps_done, steps}).
+    """
     if data is None:
         return None, None
     if not isinstance(data, dict) or not isinstance(data.get("phases"), list):
         return None, "_roadmap.json: expected an object with a \"phases\" list"
     out = dict(data)
-    out["phases"] = [ph for ph in data["phases"] if isinstance(ph, dict) and ph.get("id")]
     out["workstreams"] = [w for w in data.get("workstreams") or [] if isinstance(w, dict) and w.get("id")]
-    out["steps"] = [st for st in data.get("steps") or [] if isinstance(st, dict) and st.get("title")]
+    steps = _valid_steps(data.get("steps"))
+    out["steps"] = steps
+    phases: list[dict[str, Any]] = []
+    current: str | None = None
+    for ph in data["phases"]:
+        if not (isinstance(ph, dict) and ph.get("id")):
+            continue
+        mine = [st for st in steps if st.get("phase") == ph["id"]]
+        done = sum(1 for st in mine if st["status"] in _STEP_DONE)
+        is_done = bool(mine) and done == len(mine)
+        if is_done:
+            state = "done"
+        elif current is None:
+            state, current = "current", ph["id"]
+        else:
+            state = "future"
+        phases.append({**ph, "done": done, "total": len(mine), "state": state})
+    out["phases"] = phases
+    out["current_phase"] = current
+    out["progress"] = {
+        "phases_done": sum(1 for ph in phases if ph["state"] == "done"),
+        "phases": len(phases),
+        "steps_done": sum(1 for st in steps if st["status"] in _STEP_DONE),
+        "steps": len(steps),
+    }
     alt = data.get("alternative")
-    if isinstance(alt, dict):
-        out["alternative"] = {**alt, "steps": [st for st in alt.get("steps") or [] if isinstance(st, dict) and st.get("title")]}
-    else:
-        out["alternative"] = None
+    out["alternative"] = {**alt, "steps": _valid_steps(alt.get("steps"))} if isinstance(alt, dict) else None
     return out, None
 
 

@@ -344,10 +344,15 @@ def test_roadmap_json_valid_invalid_missing(project: Path) -> None:
     (project / "_roadmap.json").write_text((FIXTURES / "_roadmap.json").read_text(encoding="utf-8"), encoding="utf-8")
     rm = ov.read_overview("9")["roadmap"]
     assert [p["id"] for p in rm["phases"]] == ["P0", "P1", "P2"]
-    assert rm["phases"][1]["gate"] == "Go / no-go"
-    assert [w["id"] for w in rm["workstreams"]] == ["company", "finance"]
-    assert len(rm["steps"]) == 5  # the step without a title is dropped
-    assert rm["alternative"]["title"] == "Wind-down (if no-go)" and len(rm["alternative"]["steps"]) == 1
+    assert rm["phases"][1]["gate"] == "Go / no-go" and rm["phases"][0]["gate"] is None
+    assert [w["id"] for w in rm["workstreams"]] == ["company", "finance", "vehicle"]
+    assert rm["workstreams"][0]["doc"] == "09_Roadmap/01_Company.md"
+    assert len(rm["steps"]) == 8  # the step without a title is dropped
+    step = next(s for s in rm["steps"] if s["id"] == "fin-02")
+    assert (step["what"], step["why"], step["status_note"]) == ("Answer the Speyer letter.", "Avoid an estimate.", "Letter not found yet.")
+    assert step["doc"] == "09_Roadmap/02_Finance.md#Reply to tax office"
+    assert next(s for s in rm["steps"] if s["id"] == "fin-03")["status"] == "open"  # unknown status -> open
+    assert rm["alternative"]["title"] == "Wind-down (if no-go)" and len(rm["alternative"]["steps"]) == 2
 
     (project / "_roadmap.json").write_text("{ not json", encoding="utf-8")
     data = ov.read_overview("9")
@@ -373,3 +378,25 @@ def test_bp_summary_json(project: Path) -> None:
     (target / "bp_summary.json").write_text("[]", encoding="utf-8")
     data = ov.read_overview("9")
     assert data["bp_summary"] is None and "kpis" in data["bp_summary_error"]
+
+
+def test_roadmap_derived_phase_states(project: Path) -> None:
+    """Phase state comes from the steps: done (all done/skipped), current (first not done), future."""
+    (project / "_roadmap.json").write_text((FIXTURES / "_roadmap.json").read_text(encoding="utf-8"), encoding="utf-8")
+    rm = ov.read_overview("9")["roadmap"]
+    assert [(p["id"], p["state"], p["done"], p["total"]) for p in rm["phases"]] == [
+        ("P0", "done", 2, 2),  # done + skipped
+        ("P1", "current", 0, 3),
+        ("P2", "future", 0, 3),
+    ]
+    assert rm["current_phase"] == "P1"
+    assert rm["progress"] == {"phases_done": 1, "phases": 3, "steps_done": 2, "steps": 8}
+    # All steps done -> every phase done, no current phase; an empty phase is never "done".
+    data, err = ov.parse_roadmap({
+        "phases": [{"id": "A"}, {"id": "B"}],
+        "steps": [{"title": "x", "phase": "A", "status": "done"}],
+    })
+    assert err is None
+    assert [p["state"] for p in data["phases"]] == ["done", "current"]
+    data, _ = ov.parse_roadmap({"phases": [{"id": "A"}], "steps": [{"title": "x", "phase": "A", "status": "skipped"}]})
+    assert data["current_phase"] is None and data["progress"]["phases_done"] == 1
