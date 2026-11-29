@@ -36,6 +36,8 @@ export interface ProjectOverviewCard {
   todo_open: number
   todo_session: number
   todo_waiting: number
+  /** Not-done tasks whose "from" date is still ahead (not counted above). */
+  todo_later?: number
   /** Tracked hours (time_log.json) this week / this month. */
   time_week_h?: number
   time_month_h?: number

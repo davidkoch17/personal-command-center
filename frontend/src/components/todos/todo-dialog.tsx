@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { STATUS_LABEL } from "@/components/todos/todo-card"
 import { PRIORITIES, projectLabel } from "@/components/todos/todo-meta"
+import { WaitingField, initialWaitingOn } from "@/components/todos/waiting-field"
 import {
   useCreateTodo,
   useDeleteTodo,
@@ -24,6 +25,9 @@ interface Draft {
   priority: number
   status: TodoStatus
   due: string
+  start: string
+  waiting: boolean
+  waitingOn: string
   notes: string
   session: boolean
   subtasks: TodoSubtask[]
@@ -35,8 +39,12 @@ function toDraft(task: Todo | null, defaults: TodoFields, defaultProject: string
     project: task?.project ?? defaults.project ?? defaultProject,
     area: task?.area ?? defaults.area ?? "Other",
     priority: task?.priority ?? defaults.priority ?? 2,
-    status: task?.status ?? "open",
+    // "waiting" is the checkbox below; the select keeps the other statuses.
+    status: task?.status === "waiting" ? "open" : task?.status ?? "open",
     due: task?.due ?? "",
+    start: task?.start ?? "",
+    waiting: task?.status === "waiting",
+    waitingOn: initialWaitingOn(task),
     notes: task?.notes ?? "",
     session: task ? !!task.session : !!defaults.session,
     subtasks: (task?.subtasks ?? []).map((s) => ({ ...s })),
@@ -60,6 +68,7 @@ export function TodoDialog({
   onClose: () => void
 }) {
   const [draft, setDraft] = useState<Draft>(() => toDraft(task, defaults, defaultProject))
+  const [tried, setTried] = useState(false)
   const create = useCreateTodo()
   const update = useUpdateTodo()
   const del = useDeleteTodo()
@@ -70,16 +79,22 @@ export function TodoDialog({
     set("subtasks", draft.subtasks.map((s, j) => (j === i ? { ...s, ...patch } : s)))
 
   function save() {
+    setTried(true)
+    // "Waiting on others" needs to say what for — Save does nothing until it does.
+    if (draft.waiting && !draft.waitingOn.trim()) return
     const fields: TodoFields = {
       title: draft.title.trim(),
       project: draft.project,
       area: draft.area.trim(),
       priority: draft.priority,
-      status: draft.status,
+      status: draft.waiting ? "waiting" : draft.status,
       due: draft.due || null,
       notes: draft.notes,
       subtasks: draft.subtasks.filter((s) => s.title.trim()),
     }
+    if (draft.waiting && draft.waitingOn.trim() !== (task?.waiting_on ?? "").trim()) fields.waiting_on = draft.waitingOn.trim()
+    // Only send `start` when it changes, so untouched tasks keep their file shape.
+    if ((draft.start || null) !== (task?.start || null)) fields.start = draft.start || null
     // Only send `session` when it changes, so untouched tasks keep their file shape.
     if (!task || draft.session !== !!task.session) fields.session = draft.session
     const done = { onSuccess: onClose }
@@ -147,12 +162,12 @@ export function TodoDialog({
               </Select>
             </Labeled>
             <Labeled label="status">
-              <Select value={draft.status} onValueChange={(v) => set("status", v as TodoStatus)}>
-                <SelectTrigger>
+              <Select value={draft.status} onValueChange={(v) => set("status", v as TodoStatus)} disabled={draft.waiting}>
+                <SelectTrigger aria-label="status">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {(Object.keys(STATUS_LABEL) as TodoStatus[]).map((s) => (
+                  {(Object.keys(STATUS_LABEL) as TodoStatus[]).filter((s) => s !== "waiting").map((s) => (
                     <SelectItem key={s} value={s}>
                       {STATUS_LABEL[s]}
                     </SelectItem>
@@ -161,7 +176,17 @@ export function TodoDialog({
               </Select>
             </Labeled>
             <Labeled label="due">
-              <Input type="date" mono value={draft.due} onChange={(e) => set("due", e.target.value)} />
+              <Input type="date" mono value={draft.due} onChange={(e) => set("due", e.target.value)} aria-label="due" />
+            </Labeled>
+            <Labeled label="from">
+              <Input
+                type="date"
+                mono
+                value={draft.start}
+                onChange={(e) => set("start", e.target.value)}
+                aria-label="from"
+                title="first day you can work on it; a future date moves it to Later"
+              />
             </Labeled>
             <label className="flex items-end gap-2 pb-2 text-sm text-text-secondary">
               <input
@@ -173,6 +198,13 @@ export function TodoDialog({
               working session
             </label>
           </div>
+          <WaitingField
+            checked={draft.waiting}
+            text={draft.waitingOn}
+            showError={tried}
+            onChecked={(v) => set("waiting", v)}
+            onText={(v) => set("waitingOn", v)}
+          />
           <Labeled label="notes">
             <Textarea value={draft.notes} onChange={(e) => set("notes", e.target.value)} />
             <p className="mt-1 text-xs text-text-label">

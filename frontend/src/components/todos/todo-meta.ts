@@ -85,3 +85,59 @@ export function buildBlocks(tasks: Todo[], mode: GroupMode, projects: string[]):
     tasks: tasks.filter((t) => t.project === f).sort(cmp),
   }))
 }
+
+// --- "Later" (start date) -----------------------------------------------------
+
+/** A later task still surfaces when its due date is this close. */
+export const LATER_DUE_SAFETY_DAYS = 7
+/** Days a task that came back from "Later" shows the "new" pill. */
+export const NEW_PILL_DAYS = 3
+
+/** Today as YYYY-MM-DD in local (Europe/Berlin) time. */
+export function todayIso(now = new Date()): string {
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
+}
+
+/** Whole days from `a` to `b` (both YYYY-MM-DD). */
+export function daysBetween(a: string, b: string): number {
+  return Math.round((Date.parse(`${b}T12:00:00`) - Date.parse(`${a}T12:00:00`)) / 86_400_000)
+}
+
+/**
+ * Not actionable yet: `start` is after today and the task is not due within 7
+ * days. Same rule as `store.is_later` in the backend.
+ */
+export function isLater(task: Pick<Todo, "start" | "due">, today = todayIso()): boolean {
+  if (!task.start || task.start <= today) return false
+  return !(task.due && daysBetween(today, task.due) <= LATER_DUE_SAFETY_DAYS)
+}
+
+/** Came back from "Later" in the last 3 days (start reached), so it gets a "new" pill. */
+export function isNewlyActive(task: Pick<Todo, "start" | "status">, today = todayIso()): boolean {
+  if (!task.start || task.status === "done" || task.start > today) return false
+  return daysBetween(task.start, today) < NEW_PILL_DAYS
+}
+
+/** "2027-01-04" → "04.01." */
+export function ddmmShort(iso: string): string {
+  return `${iso.slice(8, 10)}.${iso.slice(5, 7)}.`
+}
+
+/** "2027-01-04" → "January 2027" (month header in the Later block). */
+export function monthLabel(iso: string): string {
+  return new Date(`${iso.slice(0, 7)}-01T12:00:00`).toLocaleDateString("en-GB", { month: "long", year: "numeric" })
+}
+
+/** Open tasks split into the normal blocks, "Waiting on others" and "Later". */
+export function splitOpen(tasks: Todo[], today = todayIso()): { active: Todo[]; waiting: Todo[]; later: Todo[] } {
+  const active: Todo[] = []
+  const waiting: Todo[] = []
+  const later: Todo[] = []
+  for (const t of tasks) {
+    if (isLater(t, today)) later.push(t)
+    else if (t.status === "waiting") waiting.push(t)
+    else active.push(t)
+  }
+  later.sort((a, b) => (a.start ?? "").localeCompare(b.start ?? "") || (a.order ?? 0) - (b.order ?? 0))
+  return { active, waiting, later }
+}

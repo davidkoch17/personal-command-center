@@ -166,6 +166,40 @@ def test_session_flag_set_and_cleared(todos_file):
     assert "session" not in _read(todos_file)["tasks"][-1]  # never added
 
 
+def test_start_date_set_cleared_and_later_rule(todos_file):
+    from datetime import date
+
+    store.update_task("konto", {"start": "2027-01-04"})
+    assert _read(todos_file)["tasks"][0]["start"] == "2027-01-04"
+    t = _read(todos_file)["tasks"][0]
+    today = date(2026, 11, 29)
+    assert store.is_later(t, today) is True
+    assert store.is_later({**t, "due": "2026-12-05"}, today) is False  # due within 7 days → active
+    assert store.is_later({**t, "due": "2026-12-07"}, today) is True
+    assert store.is_later({**t, "start": "2026-11-29"}, today) is False  # start reached
+    assert store.is_later({"title": "x"}, today) is False  # no start: as before
+    store.update_task("konto", {"start": None})
+    assert _read(todos_file)["tasks"][0]["start"] is None  # existing key kept as null
+    store.create_task({"title": "Neu"})
+    store.update_task("neu", {"start": ""})
+    assert "start" not in _read(todos_file)["tasks"][-1]  # never added when cleared
+    with pytest.raises(store.TodoError):
+        store.update_task("konto", {"start": "04.01.2027"})
+
+
+def test_waiting_on_stored_and_counts_skip_later(todos_file):
+    from datetime import date
+
+    store.update_task("konto", {"status": "waiting", "waiting_on": "  TK cancellation confirmation "})
+    t = _read(todos_file)["tasks"][0]
+    assert (t["status"], t["waiting_on"]) == ("waiting", "TK cancellation confirmation")
+    store.update_task("konto", {"status": "open"})
+    assert _read(todos_file)["tasks"][0]["waiting_on"] == "TK cancellation confirmation"  # kept, hidden
+    store.create_task({"title": "Q4 VAT", "start": "2027-01-04", "session": True})
+    c = store.counts_by_project(date(2026, 11, 29))["5 - Personal Admin"]
+    assert c == {"open": 1, "session": 0, "waiting": 0, "later": 1}
+
+
 def test_create_tasks_batch_is_all_or_nothing(todos_file):
     created = store.create_tasks([{"title": "A"}, {"title": "B", "session": True}])
     assert [t["id"] for t in created] == ["a", "b"]

@@ -6,6 +6,7 @@ import { Tag } from "@/components/ui/tag"
 import { Skeleton } from "@/components/ui/skeleton"
 import { EmptyState } from "@/components/ui/empty-state"
 import { DueTag, daysUntil } from "@/components/todos/due"
+import { isLater } from "@/components/todos/todo-meta"
 import { useTodos, useUpdateTodo, type Todo } from "@/hooks/useTodos"
 import { useNetworthSnapshot } from "@/hooks/useNetworth"
 import { useCashflowNeedsReview } from "@/hooks/useCashflow"
@@ -182,7 +183,8 @@ export function Today() {
   const now = new Date()
 
   const { dueSoon, withinHorizon, inProgress, openCount, overdueCount } = useMemo(() => {
-    const open = (todos.data?.tasks ?? []).filter((t) => t.status !== "done")
+    // "Later" tasks (start date ahead, not due within 7 days) are not open yet.
+    const open = (todos.data?.tasks ?? []).filter((t) => t.status !== "done" && !isLater(t))
     const dated = open
       .filter((t) => t.due && daysUntil(t.due) <= HORIZON_DAYS)
       .sort((a, b) => (a.due ?? "").localeCompare(b.due ?? ""))

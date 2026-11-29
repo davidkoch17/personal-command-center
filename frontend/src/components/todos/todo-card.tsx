@@ -9,7 +9,8 @@ import { TaskCheck } from "@/components/ui/task-check"
 import { LinkifiedText } from "@/components/ui/linkified-text"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { CompactDue, fullDate } from "@/components/todos/due"
-import { PRIORITIES, prio, projectLabel } from "@/components/todos/todo-meta"
+import { PRIORITIES, ddmmShort, isLater, isNewlyActive, prio, projectLabel, todayIso } from "@/components/todos/todo-meta"
+import { WaitingField, initialWaitingOn } from "@/components/todos/waiting-field"
 import { useToggleSubtask, useUpdateTodo, type Todo, type TodoFields, type TodoStatus } from "@/hooks/useTodos"
 import { cn } from "@/lib/utils"
 import { useTimeSettings } from "@/hooks/useTime"
@@ -27,13 +28,13 @@ const PRIORITY_STYLE: Record<number, string> = {
   3: "bg-accent-soft text-accent border-accent-dim/40", // sea
 }
 
-/** P1 / P2 / P3 badge in three clearly different colours. */
-export function PriorityBadge({ priority, className }: { priority: number; className?: string }) {
+/** P1 / P2 / P3 badge in three clearly different colours (`muted`: outline only, for "later" cards). */
+export function PriorityBadge({ priority, muted = false, className }: { priority: number; muted?: boolean; className?: string }) {
   return (
     <span
       className={cn(
         "inline-flex h-[18px] items-center rounded-sm border px-1.5 font-mono text-[10px] font-semibold",
-        PRIORITY_STYLE[priority] ?? PRIORITY_STYLE[3],
+        muted ? "border-border bg-transparent text-text-secondary" : PRIORITY_STYLE[priority] ?? PRIORITY_STYLE[3],
         className,
       )}
     >
@@ -94,9 +95,20 @@ export function TodoCard({ task, projects, areas, onEdit, handle, hideProjectChi
   const isDone = task.status === "done"
   const save = (fields: TodoFields) => update.mutate({ id: task.id, fields })
   const pill = STATUS_PILL[task.status]
+  const today = todayIso()
+  const later = !isDone && isLater(task, today)
+  const fresh = !isDone && !later && isNewlyActive(task, today)
+  const waitingOn = task.status === "waiting" ? task.waiting_on?.trim() : ""
 
   return (
-    <div className={cn("box-border w-full min-w-0 bg-bg-panel", isDone && "opacity-60")}>
+    <div
+      className={cn(
+        "box-border w-full min-w-0 bg-bg-panel transition-opacity",
+        isDone && "opacity-60",
+        // "Later": greyed until hovered (or being edited).
+        later && !open && "opacity-50 hover:opacity-100 focus-within:opacity-100",
+      )}
+    >
       <div className="flex w-full min-w-0 items-start gap-1.5 px-1 py-2 max-[359px]:flex-wrap">
         {handle ?? <span className="w-5 shrink-0" />}
         <button
@@ -125,8 +137,18 @@ export function TodoCard({ task, projects, areas, onEdit, handle, hideProjectChi
             <span className={cn("block break-words text-sm", isDone ? "text-text-secondary line-through" : "text-text")}>
               {task.title}
             </span>
+            {waitingOn && (
+              <span className="block break-words text-xs text-text-secondary" title="waiting on">
+                {waitingOn}
+              </span>
+            )}
             <span className="mt-1 flex flex-wrap items-center gap-1.5">
-              <PriorityBadge priority={prio(task)} />
+              {fresh && (
+                <Tag variant="accent" className="px-1.5 text-[10px] normal-case tracking-normal" title="back from Later">
+                  new
+                </Tag>
+              )}
+              <PriorityBadge priority={prio(task)} muted={later} />
               {(!hideProjectChip || task.project_missing) && (
                 <ProjectChip folder={task.project} missing={task.project_missing} />
               )}
@@ -147,7 +169,11 @@ export function TodoCard({ task, projects, areas, onEdit, handle, hideProjectChi
         {/* Fixed-width meta column: pill | due | star line up across cards. */}
         <div className="flex shrink-0 items-center justify-end self-center max-[359px]:w-full">
           <span className="flex w-[54px] justify-end sm:w-[74px]">
-            {pill && (
+            {later && task.start ? (
+              <span className="whitespace-nowrap font-mono text-xs text-text-secondary" title={`from ${fullDate(task.start)}`}>
+                from {ddmmShort(task.start)}
+              </span>
+            ) : pill && (
               <Tag variant={pill} className="px-1.5 text-[10px] normal-case tracking-normal">
                 {STATUS_LABEL[task.status]}
               </Tag>
@@ -282,7 +308,7 @@ function CardDetails({
         </form>
       </div>
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
         <Field label="priority">
           <Select value={String(prio(task))} onValueChange={(v) => save({ priority: Number(v) })}>
             <SelectTrigger className="h-8" aria-label="priority">
@@ -335,15 +361,30 @@ function CardDetails({
             aria-label="due date"
           />
         </Field>
+        <Field label="from">
+          <Input
+            type="date"
+            mono
+            value={task.start ?? ""}
+            onChange={(e) => save({ start: e.target.value || null })}
+            className="h-8"
+            aria-label="from date"
+            title="first day you can work on it; a future date moves it to Later"
+          />
+        </Field>
       </div>
+
+      <InlineWaiting task={task} save={save} busy={busy} />
 
       <div className="flex flex-wrap items-center gap-2">
         <span className="label">status</span>
         <Toggle
           value={task.status}
           disabled={busy}
-          options={(Object.keys(STATUS_LABEL) as TodoStatus[]).map((s) => ({ value: s, label: STATUS_LABEL[s] }))}
-          onChange={(status) => save({ status })}
+          options={(Object.keys(STATUS_LABEL) as TodoStatus[])
+            .filter((s) => s !== "waiting" || task.status === "waiting") // set via "Waiting on others" (needs a note)
+            .map((s) => ({ value: s, label: STATUS_LABEL[s] }))}
+          onChange={(status) => status !== "waiting" && save({ status })}
         />
         {task.due && (
           <span className="font-mono text-xs text-text-secondary">due {fullDate(task.due)}</span>
@@ -354,6 +395,49 @@ function CardDetails({
           </Button>
         )}
       </div>
+    </div>
+  )
+}
+
+/**
+ * "Waiting on others" in the expanded card: ticking shows the required "Waiting
+ * on" field; Save stays blocked (inline message) until it has text. Saving sets
+ * status "waiting" + `waiting_on`; unticking a waiting task sets it back to open
+ * (the text stays in the file, hidden).
+ */
+function InlineWaiting({ task, save, busy }: { task: Todo; save: (f: TodoFields) => void; busy: boolean }) {
+  const isWaiting = task.status === "waiting"
+  const [checked, setChecked] = useState(isWaiting)
+  const [text, setText] = useState(() => initialWaitingOn(task))
+  const [tried, setTried] = useState(false)
+  useEffect(() => {
+    setChecked(task.status === "waiting")
+  }, [task.status])
+
+  // Save shows while the box is ticked and something differs from the file.
+  const dirty = checked && (!isWaiting || text.trim() !== (task.waiting_on ?? "").trim())
+
+  function submit() {
+    setTried(true)
+    if (!text.trim()) return // blocked: "Add what you're waiting on"
+    save({ status: "waiting", waiting_on: text.trim() })
+    setTried(false)
+  }
+
+  function toggle(v: boolean) {
+    setChecked(v)
+    setTried(false)
+    if (!v && isWaiting) save({ status: "open" })
+  }
+
+  return (
+    <div className="space-y-2">
+      <WaitingField checked={checked} text={text} showError={tried} onChecked={toggle} onText={setText} onEnter={submit} />
+      {dirty && (
+        <Button size="sm" onClick={submit} disabled={busy}>
+          save
+        </Button>
+      )}
     </div>
   )
 }

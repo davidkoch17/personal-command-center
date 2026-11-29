@@ -27,6 +27,8 @@ class TodoFields(BaseModel):
     priority: Optional[int] = None
     status: Optional[str] = None
     due: Optional[str] = None
+    start: Optional[str] = None  # "from" date (YYYY-MM-DD): before it the task is "later"
+    waiting_on: Optional[str] = None  # what a "waiting" task waits for
     notes: Optional[str] = None
     subtasks: Optional[list[SubtaskIn]] = None
     session: Optional[bool] = None  # on the "working session" list

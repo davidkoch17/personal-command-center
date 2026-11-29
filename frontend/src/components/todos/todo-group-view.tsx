@@ -1,6 +1,6 @@
 import { Fragment, forwardRef, useMemo, useState, type HTMLAttributes, type ReactNode } from "react"
 import { Link } from "react-router-dom"
-import { GripVertical } from "lucide-react"
+import { ChevronDown, ChevronRight, GripVertical } from "lucide-react"
 import {
   DndContext,
   DragOverlay,
@@ -31,10 +31,12 @@ import {
   ORDER_STEP,
   blockComparator,
   buildBlocks,
+  monthLabel,
   prio,
   projectId,
   secondaryLabel,
   secondaryOf,
+  splitOpen,
   type Block,
   type GroupMode,
 } from "@/components/todos/todo-meta"
@@ -88,10 +90,13 @@ export function TodoGroupView({
   hideProjectChip = false,
 }: TodoGroupViewProps) {
   const reorder = useReorderTodos()
+  // Not-yet-actionable ("later") and waiting tasks leave the normal blocks and
+  // sit at the bottom: "Waiting on others", then "Later" (collapsed).
+  const { active: activeTasks, waiting, later } = useMemo(() => splitOpen(tasks), [tasks])
   const blocks = useMemo(() => {
-    const all = buildBlocks(tasks, mode, onlyProject ? [onlyProject] : projects)
+    const all = buildBlocks(activeTasks, mode, onlyProject ? [onlyProject] : projects)
     return onlyProject ? all.filter((b) => b.value === onlyProject) : all
-  }, [tasks, mode, projects, onlyProject])
+  }, [activeTasks, mode, projects, onlyProject])
   const byId = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks])
   const base = useMemo<Containers>(
     () => Object.fromEntries(blocks.map((b) => [b.id, b.tasks.map((t) => t.id)])),
@@ -192,6 +197,7 @@ export function TodoGroupView({
 
   const activeTask = activeId ? byId.get(activeId) : undefined
   const visibleBlocks = blocks.filter((b) => !hideEmpty || activeId || current[b.id]?.length)
+  const cardProps = { projects, areas, onEdit, hideProjectChip }
 
   return (
     <div className="space-y-4">
@@ -208,7 +214,7 @@ export function TodoGroupView({
           },
         }}
       >
-        {visibleBlocks.length === 0 && (
+        {visibleBlocks.length === 0 && waiting.length === 0 && later.length === 0 && (
           <div className="panel">
             <EmptyState message="nothing here" />
           </div>
@@ -237,6 +243,26 @@ export function TodoGroupView({
         </DragOverlay>
       </DndContext>
 
+      {waiting.length > 0 && (
+        <section className="panel box-border w-full min-w-0 max-sm:px-2.5" aria-label={`waiting on others, ${waiting.length} to-dos`}>
+          <div className="mb-2 flex items-center gap-2">
+            <StatusDot color="warning" />
+            <span className="text-sm font-medium text-text">
+              Waiting on others <span className="font-mono text-text-secondary">· {waiting.length}</span>
+            </span>
+          </div>
+          <div className="w-full min-w-0 divide-y divide-border">
+            {[...waiting]
+              .sort((a, b) => prio(a) - prio(b) || (a.order ?? 0) - (b.order ?? 0))
+              .map((t) => (
+                <TodoCard key={t.id} task={t} {...cardProps} />
+              ))}
+          </div>
+        </section>
+      )}
+
+      {later.length > 0 && <LaterSection tasks={later} {...cardProps} />}
+
       {done.length > 0 && (
         <div className="panel">
           <div className="mb-2 flex items-center gap-2">
@@ -251,6 +277,58 @@ export function TodoGroupView({
         </div>
       )}
     </div>
+  )
+}
+
+/**
+ * "Later · N": tasks whose `start` ("from") date is still ahead. Collapsed by
+ * default; inside sorted by start date with month headers. Cards are greyed.
+ */
+function LaterSection({
+  tasks,
+  projects,
+  areas,
+  onEdit,
+  hideProjectChip,
+}: {
+  tasks: Todo[]
+  projects: string[]
+  areas: string[]
+  onEdit?: (t: Todo) => void
+  hideProjectChip: boolean
+}) {
+  const [open, setOpen] = useState(false)
+  const rows: ReactNode[] = []
+  let lastMonth = ""
+  for (const t of tasks) {
+    const month = (t.start ?? "").slice(0, 7)
+    if (month !== lastMonth) {
+      rows.push(
+        <div key={`m:${month}`} className="px-2 pb-1 pt-3 first:pt-1">
+          <span className="label">{month ? monthLabel(t.start!) : "no date"}</span>
+        </div>,
+      )
+      lastMonth = month
+    }
+    rows.push(<TodoCard key={t.id} task={t} projects={projects} areas={areas} onEdit={onEdit} hideProjectChip={hideProjectChip} />)
+  }
+  return (
+    <section className="panel box-border w-full min-w-0 max-sm:px-2.5" aria-label={`later, ${tasks.length} to-dos`}>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="flex w-full items-center gap-2 text-left"
+      >
+        {open ? <ChevronDown className="h-4 w-4 text-text-secondary" /> : <ChevronRight className="h-4 w-4 text-text-secondary" />}
+        <StatusDot color="muted" />
+        <span className="text-sm font-medium text-text">
+          Later <span className="font-mono text-text-secondary">· {tasks.length}</span>
+        </span>
+        <span className="ml-auto text-xs text-text-label">not actionable yet · back on their "from" date</span>
+      </button>
+      {open && <div className="mt-2 w-full min-w-0 divide-y divide-border">{rows}</div>}
+    </section>
   )
 }
 

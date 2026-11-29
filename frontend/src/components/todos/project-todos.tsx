@@ -8,16 +8,23 @@ import { TodoCard } from "@/components/todos/todo-card"
 import { TodoDialog } from "@/components/todos/todo-dialog"
 import { QuickAdd } from "@/components/todos/quick-add"
 import { useTodos, type Todo } from "@/hooks/useTodos"
+import { isLater, todayIso } from "@/components/todos/todo-meta"
 
 /** Open to-dos of one project folder, split into starred (session) and the rest. */
 export function useProjectTodoSplit(folder: string) {
   const query = useTodos()
   const split = useMemo(() => {
-    const mine = (query.data?.tasks ?? []).filter((t) => t.project === folder && t.status !== "done")
+    const today = todayIso()
+    const all = (query.data?.tasks ?? []).filter((t) => t.project === folder && t.status !== "done")
+    // "Later" tasks never count as open or starred; they go to the Later block below.
+    const later = all.filter((t) => isLater(t, today))
+    const mine = all.filter((t) => !isLater(t, today))
+    const starred = mine.filter((t) => t.session).sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
     return {
       mine,
-      starred: mine.filter((t) => t.session).sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
-      others: mine.filter((t) => !t.session),
+      later,
+      starred,
+      others: [...mine.filter((t) => !t.session), ...later],
     }
   }, [query.data, folder])
   return { ...query, ...split }
@@ -83,14 +90,14 @@ export function StarredTodos({ folder }: { folder: string }) {
  * same `TodoGroupView` block as the to-dos page grouped "by project".
  */
 export function ProjectTodos({ folder }: { folder: string }) {
-  const { data, isLoading, mine, starred, others } = useProjectTodoSplit(folder)
+  const { data, isLoading, mine, starred, others, later } = useProjectTodoSplit(folder)
   const { setEditing, dialog } = useEditDialog()
   return (
     <div className="space-y-3">
       <Panel
         title="other to-dos"
         statusDotColor={others.length ? "accent" : "muted"}
-        meta={`${mine.length} open · ${starred.length} starred`}
+        meta={`${mine.length} open · ${starred.length} starred${later.length ? ` · ${later.length} later` : ""}`}
       >
         <QuickAdd defaults={{ project: folder }} placeholder="add a to-do for this project and press enter" />
       </Panel>

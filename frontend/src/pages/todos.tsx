@@ -12,7 +12,7 @@ import { TodoGroupView } from "@/components/todos/todo-group-view"
 import { TodoDialog } from "@/components/todos/todo-dialog"
 import { QuickAdd } from "@/components/todos/quick-add"
 import { ScreenshotImport } from "@/components/todos/screenshot-import"
-import type { GroupMode } from "@/components/todos/todo-meta"
+import { isLater, todayIso, type GroupMode } from "@/components/todos/todo-meta"
 
 type View = "session" | "all"
 
@@ -83,17 +83,22 @@ export function Todos() {
   const allAreas = data?.areas ?? []
   const usedAreas = useMemo(() => [...new Set(tasks.map((t) => t.area).filter(Boolean))].sort(), [tasks])
 
-  const { open, done, sessionCount } = useMemo(() => {
+  const { open, done, sessionCount, openTotal, laterTotal } = useMemo(() => {
+    const today = todayIso()
     const inView = tasks.filter(
       (t) => (view === "all" || t.session) && (area === "all" || t.area === area),
     )
+    // "Later" tasks (start date ahead) count separately, never as open or session.
+    const notDone = tasks.filter((t) => t.status !== "done")
+    const active = notDone.filter((t) => !isLater(t, today))
     return {
       open: inView.filter((t) => t.status !== "done"),
       done: inView.filter((t) => t.status === "done"),
-      sessionCount: tasks.filter((t) => t.session && t.status !== "done").length,
+      sessionCount: active.filter((t) => t.session).length,
+      openTotal: active.length,
+      laterTotal: notDone.length - active.length,
     }
   }, [tasks, view, area])
-  const openTotal = tasks.filter((t) => t.status !== "done").length
 
   function clearFinished() {
     done.filter((t) => t.session).forEach((t) => update.mutate({ id: t.id, fields: { session: false } }))
@@ -117,7 +122,7 @@ export function Todos() {
           onChange={(v) => setParam("view", v === "all" ? "all" : null)}
           options={[
             { value: "session", label: `working session · ${sessionCount}` },
-            { value: "all", label: `all to-dos · ${openTotal}` },
+            { value: "all", label: `all to-dos · ${openTotal}${laterTotal ? ` · ${laterTotal} later` : ""}` },
           ]}
         />
         <Toggle<GroupMode>

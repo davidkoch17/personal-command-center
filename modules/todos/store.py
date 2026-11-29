@@ -197,13 +197,33 @@ def _check_sensitive(*texts: Any) -> None:
             )
 
 
-def _clean_due(value: Any) -> str | None:
+def _clean_due(value: Any, label: str = "due") -> str | None:
     if value in (None, ""):
         return None
     try:
         return date.fromisoformat(str(value)).isoformat()
     except ValueError as exc:
-        raise TodoError(f"invalid due date: {value!r} (expected YYYY-MM-DD)") from exc
+        raise TodoError(f"invalid {label} date: {value!r} (expected YYYY-MM-DD)") from exc
+
+
+# A "later" task (``start`` in the future) still surfaces when it is due this soon.
+LATER_DUE_SAFETY_DAYS = 7
+
+
+def is_later(task: dict[str, Any], today: date | None = None) -> bool:
+    """True if ``start`` is after today and ``due`` is not within 7 days (not actionable yet)."""
+    today = today or date.today()
+    try:
+        start = date.fromisoformat(str(task.get("start"))) if task.get("start") else None
+    except ValueError:
+        return False
+    if start is None or start <= today:
+        return False
+    try:
+        due = date.fromisoformat(str(task.get("due"))) if task.get("due") else None
+    except ValueError:
+        due = None
+    return not (due is not None and (due - today).days <= LATER_DUE_SAFETY_DAYS)
 
 
 def _clean_priority(value: Any) -> int:
@@ -322,6 +342,15 @@ def _apply_fields(task: dict[str, Any], fields: dict[str, Any]) -> None:
         task["status"] = _clean_status(fields["status"])
     if "due" in fields:
         task["due"] = _clean_due(fields["due"])
+    if "start" in fields:
+        # Optional "from" date: before it the task sits in the "Later" block.
+        # Clearing it keeps an existing key (as null) but never adds one.
+        start = _clean_due(fields["start"], "start")
+        if start is not None or "start" in task:
+            task["start"] = start
+    if "waiting_on" in fields:
+        # What the task waits for (status "waiting"); kept when the box is unticked.
+        task["waiting_on"] = str(fields["waiting_on"] or "").strip()
     if "notes" in fields:
         task["notes"] = str(fields["notes"] or "")
     if "subtasks" in fields and fields["subtasks"] is not None:
@@ -338,7 +367,7 @@ def _apply_fields(task: dict[str, Any], fields: dict[str, Any]) -> None:
         elif "session" in task:
             task["session"] = False
     # Only the fields being changed — pre-existing content never blocks an edit.
-    _check_sensitive(*(task.get(k) for k in ("title", "notes", "area") if k in fields))
+    _check_sensitive(*(task.get(k) for k in ("title", "notes", "area", "waiting_on") if k in fields))
 
 
 def _next_order(doc: dict[str, Any]) -> int:
@@ -386,13 +415,19 @@ def query(
     return tasks
 
 
-def counts_by_project() -> dict[str, dict[str, int]]:
-    """``{folder: {"open": n, "session": m, "waiting": w}}`` over tasks that are not done."""
+def counts_by_project(today: date | None = None) -> dict[str, dict[str, int]]:
+    """``{folder: {"open", "session", "waiting", "later"}}`` over tasks that are not done.
+
+    "Later" tasks (see ``is_later``) count only under ``later``.
+    """
     out: dict[str, dict[str, int]] = {}
     for t in with_defaults(load()["tasks"]):
         if t.get("status") == "done":
             continue
-        c = out.setdefault(t["project"], {"open": 0, "session": 0, "waiting": 0})
+        c = out.setdefault(t["project"], {"open": 0, "session": 0, "waiting": 0, "later": 0})
+        if is_later(t, today):
+            c["later"] += 1
+            continue
         c["open"] += 1
         if t.get("session"):
             c["session"] += 1

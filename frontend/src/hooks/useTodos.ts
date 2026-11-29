@@ -19,6 +19,10 @@ export interface Todo {
   priority: number
   status: TodoStatus
   due: string | null
+  /** "From" date: before it the task sits in the "Later" block (null/absent = active). */
+  start?: string | null
+  /** What a "waiting" task waits for (kept, but hidden, when it is no longer waiting). */
+  waiting_on?: string
   notes: string
   subtasks: TodoSubtask[]
   session?: boolean // on the "working session" list

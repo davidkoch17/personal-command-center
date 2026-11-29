@@ -172,6 +172,7 @@ export function ProjectOverviewCardView({
       <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1.5 font-mono text-xs text-text-secondary">
         <span title="from todos.json">
           {card.todo_open ?? 0} to-dos · {card.todo_session ?? 0} this weekend · {card.todo_waiting ?? 0} waiting
+          {card.todo_later ? ` · ${card.todo_later} later` : ""}
         </span>
         <span title="tracked time (time_log.json)">{fmtHours(card.time_week_h ?? 0)} this week</span>
         <span className="ml-auto text-text-label">last {ddmm(card.last_touch)}</span>

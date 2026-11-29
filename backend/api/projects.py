@@ -172,6 +172,7 @@ def list_project_overviews() -> list[dict]:
         card["todo_open"] = c.get("open", 0)
         card["todo_session"] = c.get("session", 0)
         card["todo_waiting"] = c.get("waiting", 0)
+        card["todo_later"] = c.get("later", 0)
         t = time_hours.get(card["folder"], {})
         card["time_week_h"] = t.get("week_h", 0.0)
         card["time_month_h"] = t.get("month_h", 0.0)
