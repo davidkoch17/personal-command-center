@@ -30,8 +30,8 @@ import { TodoCard } from "@/components/todos/todo-card"
 import {
   ORDER_STEP,
   blockComparator,
+  blockIdOf,
   buildBlocks,
-  monthLabel,
   prio,
   projectId,
   secondaryLabel,
@@ -94,9 +94,25 @@ export function TodoGroupView({
   // sit at the bottom: "Waiting on others", then "Later" (collapsed).
   const { active: activeTasks, waiting, later } = useMemo(() => splitOpen(tasks), [tasks])
   const blocks = useMemo(() => {
-    const all = buildBlocks(activeTasks, mode, onlyProject ? [onlyProject] : projects)
+    // Unknown projects that only have waiting / later tasks still get a block.
+    const folders = onlyProject ? [onlyProject] : [...projects]
+    for (const t of [...waiting, ...later]) if (!onlyProject && !folders.includes(t.project)) folders.push(t.project)
+    const all = buildBlocks(activeTasks, mode, folders)
     return onlyProject ? all.filter((b) => b.value === onlyProject) : all
-  }, [activeTasks, mode, projects, onlyProject])
+  }, [activeTasks, waiting, later, mode, projects, onlyProject])
+  // Waiting and later tasks stay in their own group, as collapsed sub-sections.
+  const extras = useMemo(() => {
+    const cmp = blockComparator(mode, projects)
+    const map = new Map<string, { waiting: Todo[]; later: Todo[] }>()
+    const slot = (id: string) => {
+      if (!map.has(id)) map.set(id, { waiting: [], later: [] })
+      return map.get(id)!
+    }
+    waiting.forEach((t) => slot(blockIdOf(t, mode)).waiting.push(t))
+    later.forEach((t) => slot(blockIdOf(t, mode)).later.push(t)) // already sorted by start
+    map.forEach((v) => v.waiting.sort(cmp))
+    return map
+  }, [waiting, later, mode, projects])
   const byId = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks])
   const base = useMemo<Containers>(
     () => Object.fromEntries(blocks.map((b) => [b.id, b.tasks.map((t) => t.id)])),
@@ -196,8 +212,9 @@ export function TodoGroupView({
   }
 
   const activeTask = activeId ? byId.get(activeId) : undefined
-  const visibleBlocks = blocks.filter((b) => !hideEmpty || activeId || current[b.id]?.length)
-  const cardProps = { projects, areas, onEdit, hideProjectChip }
+  const extraCount = (id: string) => (extras.get(id)?.waiting.length ?? 0) + (extras.get(id)?.later.length ?? 0)
+  // A block with only waiting / later tasks keeps its header (active count 0).
+  const visibleBlocks = blocks.filter((b) => !hideEmpty || activeId || current[b.id]?.length || extraCount(b.id))
 
   return (
     <div className="space-y-4">
@@ -214,7 +231,7 @@ export function TodoGroupView({
           },
         }}
       >
-        {visibleBlocks.length === 0 && waiting.length === 0 && later.length === 0 && (
+        {visibleBlocks.length === 0 && (
           <div className="panel">
             <EmptyState message="nothing here" />
           </div>
@@ -232,6 +249,8 @@ export function TodoGroupView({
             showLink={!onlyProject}
             hideProjectChip={hideProjectChip}
             dragging={!!activeId}
+            waiting={extras.get(block.id)?.waiting ?? []}
+            later={extras.get(block.id)?.later ?? []}
           />
         ))}
         <DragOverlay>
@@ -242,26 +261,6 @@ export function TodoGroupView({
           )}
         </DragOverlay>
       </DndContext>
-
-      {waiting.length > 0 && (
-        <section className="panel box-border w-full min-w-0 max-sm:px-2.5" aria-label={`waiting on others, ${waiting.length} to-dos`}>
-          <div className="mb-2 flex items-center gap-2">
-            <StatusDot color="warning" />
-            <span className="text-sm font-medium text-text">
-              Waiting on others <span className="font-mono text-text-secondary">· {waiting.length}</span>
-            </span>
-          </div>
-          <div className="w-full min-w-0 divide-y divide-border">
-            {[...waiting]
-              .sort((a, b) => prio(a) - prio(b) || (a.order ?? 0) - (b.order ?? 0))
-              .map((t) => (
-                <TodoCard key={t.id} task={t} {...cardProps} />
-              ))}
-          </div>
-        </section>
-      )}
-
-      {later.length > 0 && <LaterSection tasks={later} {...cardProps} />}
 
       {done.length > 0 && (
         <div className="panel">
@@ -281,16 +280,19 @@ export function TodoGroupView({
 }
 
 /**
- * "Later · N": tasks whose `start` ("from") date is still ahead. Collapsed by
- * default; inside sorted by start date with month headers. Cards are greyed.
+ * Collapsed sub-section at the end of a group: "Waiting · N" (status waiting,
+ * `waiting_on` shown under the title) or "Later · N" (start date ahead,
+ * greyed cards sorted by start). Not draggable; hidden when empty.
  */
-function LaterSection({
+function SubSection({
+  kind,
   tasks,
   projects,
   areas,
   onEdit,
   hideProjectChip,
 }: {
+  kind: "waiting" | "later"
   tasks: Todo[]
   projects: string[]
   areas: string[]
@@ -298,37 +300,31 @@ function LaterSection({
   hideProjectChip: boolean
 }) {
   const [open, setOpen] = useState(false)
-  const rows: ReactNode[] = []
-  let lastMonth = ""
-  for (const t of tasks) {
-    const month = (t.start ?? "").slice(0, 7)
-    if (month !== lastMonth) {
-      rows.push(
-        <div key={`m:${month}`} className="px-2 pb-1 pt-3 first:pt-1">
-          <span className="label">{month ? monthLabel(t.start!) : "no date"}</span>
-        </div>,
-      )
-      lastMonth = month
-    }
-    rows.push(<TodoCard key={t.id} task={t} projects={projects} areas={areas} onEdit={onEdit} hideProjectChip={hideProjectChip} />)
-  }
+  if (tasks.length === 0) return null
+  const label = kind === "waiting" ? "Waiting" : "Later"
   return (
-    <section className="panel box-border w-full min-w-0 max-sm:px-2.5" aria-label={`later, ${tasks.length} to-dos`}>
+    <div className="mt-2 border-t border-border pt-2" aria-label={`${label.toLowerCase()}, ${tasks.length} to-dos`} role="group">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="flex w-full items-center gap-2 text-left"
+        className="flex w-full items-center gap-2 px-1 text-left"
       >
-        {open ? <ChevronDown className="h-4 w-4 text-text-secondary" /> : <ChevronRight className="h-4 w-4 text-text-secondary" />}
-        <StatusDot color="muted" />
-        <span className="text-sm font-medium text-text">
-          Later <span className="font-mono text-text-secondary">· {tasks.length}</span>
+        {open ? <ChevronDown className="h-3.5 w-3.5 text-text-secondary" /> : <ChevronRight className="h-3.5 w-3.5 text-text-secondary" />}
+        <StatusDot color={kind === "waiting" ? "warning" : "muted"} />
+        <span className="label">
+          {label} · {tasks.length}
         </span>
-        <span className="ml-auto text-xs text-text-label">not actionable yet · back on their "from" date</span>
+        {kind === "later" && <span className="ml-auto text-[11px] text-text-label">back on their "from" date</span>}
       </button>
-      {open && <div className="mt-2 w-full min-w-0 divide-y divide-border">{rows}</div>}
-    </section>
+      {open && (
+        <div className="mt-1 w-full min-w-0 divide-y divide-border">
+          {tasks.map((t) => (
+            <TodoCard key={t.id} task={t} projects={projects} areas={areas} onEdit={onEdit} hideProjectChip={hideProjectChip} />
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -345,6 +341,8 @@ function BlockView({
   showLink,
   hideProjectChip,
   dragging,
+  waiting,
+  later,
 }: {
   block: Block
   ids: string[]
@@ -356,6 +354,8 @@ function BlockView({
   showLink: boolean
   hideProjectChip: boolean
   dragging: boolean
+  waiting: Todo[]
+  later: Todo[]
 }) {
   // Only an empty block is a drop target of its own; otherwise its cards are
   // (a droppable block around its cards would swallow keyboard moves).
@@ -382,12 +382,20 @@ function BlockView({
   }
 
   return (
-    <section className="panel box-border w-full min-w-0 max-sm:px-2.5" aria-label={`${block.label}, ${ids.length} to-dos`}>
+    <section
+      className="panel box-border w-full min-w-0 max-sm:px-2.5"
+      aria-label={`${block.label}, ${ids.length} to-dos${waiting.length || later.length ? `, ${waiting.length} waiting, ${later.length} later` : ""}`}
+    >
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <StatusDot color={mode === "priority" ? PRIO_DOT[Number(block.value)] : "accent"} />
           <span className="text-sm font-medium text-text">
             {block.label} <span className="font-mono text-text-secondary">· {ids.length}</span>
+            {(waiting.length > 0 || later.length > 0) && (
+              <span className="ml-1.5 font-mono text-xs font-normal text-text-label">
+                · {waiting.length} waiting · {later.length} later
+              </span>
+            )}
           </span>
         </div>
         <span className="flex items-center gap-3">
@@ -408,9 +416,11 @@ function BlockView({
             isOver && "bg-accent-soft/40",
           )}
         >
-          {ids.length === 0 ? <span className="text-xs text-text-label">{dragging ? "drop here" : "no to-dos"}</span> : rows}
+          {ids.length === 0 ? <span className="text-xs text-text-label">{dragging ? "drop here" : "no active to-dos"}</span> : rows}
         </div>
       </SortableContext>
+      <SubSection kind="waiting" tasks={waiting} projects={projects} areas={areas} onEdit={onEdit} hideProjectChip={hideProjectChip} />
+      <SubSection kind="later" tasks={later} projects={projects} areas={areas} onEdit={onEdit} hideProjectChip={hideProjectChip} />
     </section>
   )
 }
