@@ -15,7 +15,7 @@ export interface NodeBox {
   anchorX: number | null
 }
 
-const CHAR = { root: 8.2, hub: 7.4, sub: 6.4, small: 6.0, ticker: 7.4, hyp: 6.2 }
+const CHAR = { root: 8.6, hub: 7.9, sub: 6.9, small: 6.3, ticker: 7.4, hyp: 6.7 }
 
 /** Estimate the box of a node from its label (no DOM measuring, so the layout runs once). */
 export function nodeBox(n: KnowledgeGraphNode, scale: number): NodeBox {
@@ -46,14 +46,14 @@ export function nodeBox(n: KnowledgeGraphNode, scale: number): NodeBox {
       break
     default:
       if (n.role === "hub") {
-        w = len * CHAR.hub + 34
-        h = 34
+        w = len * CHAR.hub + 36
+        h = 38
       } else if (n.role === "archived") {
         w = len * CHAR.small + 22
         h = 22
       } else {
         w = len * CHAR.sub + 26
-        h = 26
+        h = 28
       }
   }
   return { w: w * scale, h: h * scale, anchorX: anchorX === null ? null : anchorX * scale }
@@ -85,18 +85,35 @@ export function computeLayout(
     neighbours.set(e.source, [...(neighbours.get(e.source) ?? []), e.target])
     neighbours.set(e.target, [...(neighbours.get(e.target) ?? []), e.source])
   }
-  const hubs = nodes.filter((n) => parentOf.get(n.id) === "root")
-  const R = 250 * s
+  // Key topics are pinned evenly on an ellipse around the centre (tidy and
+  // stable); connected hubs sit next to each other to keep lines short.
+  const hubs = orderHubs(
+    nodes.filter((n) => parentOf.get(n.id) === "root"),
+    neighbours,
+  )
+  const hasSubs = [...parentOf.values()].some((p) => p !== "root")
+  const R = (hasSubs ? 330 : 240) * s
   hubs.forEach((h, i) => {
     const a = (i / Math.max(hubs.length, 1)) * Math.PI * 2 - Math.PI / 2
     const sn = byId.get(h.id)!
-    sn.x = Math.cos(a) * R * ASPECT_X
-    sn.y = Math.sin(a) * R * ASPECT_Y
+    sn.x = sn.fx = Math.cos(a) * R * ASPECT_X
+    sn.y = sn.fy = Math.sin(a) * R * ASPECT_Y
   })
   const root = byId.get("root")
   if (root) {
     root.x = root.fx = 0
     root.y = root.fy = 0
+  }
+  for (const sn of byId.values()) {
+    if (sn.node.kind !== "hypothesis") continue
+    const ps = (neighbours.get(sn.id) ?? []).map((id) => byId.get(id)).filter((p) => p?.x !== undefined)
+    if (!ps.length) continue
+    // outside the ring, in the direction of the topics it is about
+    const mx = ps.reduce((a, p) => a + (p!.x ?? 0), 0) / ps.length
+    const my = ps.reduce((a, p) => a + (p!.y ?? 0), 0) / ps.length
+    const th = Math.atan2(my / ASPECT_Y, mx / ASPECT_X)
+    sn.x = Math.cos(th) * R * 1.35 * ASPECT_X
+    sn.y = Math.sin(th) * R * 1.35 * ASPECT_Y
   }
   const placed = (id: string) => byId.get(id)?.x !== undefined
   // children of hubs, then the rest (repeat so chains settle)
@@ -151,9 +168,9 @@ export function computeLayout(
       "ring",
       ellipseRadial(simNodes, (d) =>
         d.node.role === "archived" || d.node.kind === "external"
-          ? { r: 430 * s, k: 0.35 }
-          : parentOf.get(d.id) === "root"
-            ? { r: 250 * s, k: 0.35 }
+          ? { r: R * 1.45, k: 0.35 }
+          : d.node.kind === "hypothesis"
+            ? { r: R * 1.32, k: 0.5 }
             : null,
       ),
     )
@@ -218,4 +235,23 @@ function ellipseRadial(nodes: SimNode[], target: (d: SimNode) => { r: number; k:
       d.vy = (d.vy ?? 0) + (ty - y) * t.k * alpha
     }
   }
+}
+
+/** Greedy ring order: start with the best-connected hub, then always take the
+ *  unplaced hub with most links to the previous one (ties: original order). */
+function orderHubs(hubs: KnowledgeGraphNode[], neighbours: Map<string, string[]>): KnowledgeGraphNode[] {
+  if (hubs.length < 3) return hubs
+  const ids = new Set(hubs.map((h) => h.id))
+  const links = (a: string, b: string) => (neighbours.get(a) ?? []).filter((x) => x === b).length
+  const degree = (h: KnowledgeGraphNode) => (neighbours.get(h.id) ?? []).filter((x) => ids.has(x)).length
+  const left = [...hubs]
+  left.sort((a, b) => degree(b) - degree(a))
+  const out = [left.shift()!]
+  while (left.length) {
+    const prev = out[out.length - 1].id
+    let best = 0
+    for (let i = 1; i < left.length; i++) if (links(prev, left[i].id) > links(prev, left[best].id)) best = i
+    out.push(left.splice(best, 1)[0])
+  }
+  return out
 }

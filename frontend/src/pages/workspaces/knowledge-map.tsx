@@ -2,7 +2,7 @@ import { useMemo, useState } from "react"
 import { Link, useParams } from "react-router-dom"
 import { Maximize2, Search } from "lucide-react"
 import { KnowledgeProvider, useKnowledge } from "@/components/knowledge/knowledge-context"
-import { ALL_KINDS, GraphLegend, KnowledgeGraph, type GraphFilter } from "@/components/knowledge/knowledge-graph"
+import { ALL_KINDS, KnowledgeGraph, type GraphFilter } from "@/components/knowledge/knowledge-graph"
 import { useSelectNode, Warnings } from "@/components/knowledge/knowledge-section"
 import { TopicDetail } from "@/components/knowledge/topic-detail"
 import { useProjectKnowledge } from "@/hooks/useProjectKnowledge"
@@ -42,9 +42,9 @@ function Centre({ children }: { children: React.ReactNode }) {
 }
 
 const FILTER_LABELS: [keyof GraphFilter, string][] = [
-  ["topics", "topics"],
+  ["topics", "key topics"],
+  ["subtopics", "sub-topics"],
   ["hypotheses", "hypotheses"],
-  ["tickers", "tickers"],
 ]
 
 function MapWindow() {
@@ -59,7 +59,9 @@ function MapWindow() {
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase()
     if (!q) return []
-    return data.graph.nodes.filter((n) => n.kind !== "root" && n.label.toLowerCase().includes(q))
+    return data.graph.nodes.filter(
+      (n) => n.kind !== "root" && n.kind !== "ticker" && n.label.toLowerCase().includes(q),
+    )
   }, [query, data])
 
   function enter() {
@@ -101,7 +103,7 @@ function MapWindow() {
             )}
           </label>
           <div className="flex items-center gap-1 rounded-sm border border-border bg-bg-panel p-0.5" role="group" aria-label="filter">
-            {FILTER_LABELS.filter(([k]) => !(learning && k !== "topics")).map(([k, label]) => (
+            {FILTER_LABELS.filter(([k]) => !(learning && k === "hypotheses")).map(([k, label]) => (
               <button
                 key={k}
                 type="button"
@@ -134,6 +136,7 @@ function MapWindow() {
               data={data}
               selectedTitle={note?.title ?? null}
               onSelectNode={onNode}
+              view="full"
               scale={1.45}
               filter={filter}
               search={query}
@@ -141,9 +144,6 @@ function MapWindow() {
               focusId={focus.id}
               focusSignal={focus.n}
             />
-          </div>
-          <div className="mt-2">
-            <GraphLegend learning={learning} />
           </div>
         </div>
         <aside className="min-w-[320px] basis-1/4 overflow-y-auto rounded-md border border-border bg-bg-panel p-4">

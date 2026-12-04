@@ -15,6 +15,7 @@ import {
 } from "@xyflow/react"
 import "@xyflow/react/dist/base.css"
 import { computeLayout, type NodeBox } from "./graph-layout"
+import { fullGraph, keyTopicsGraph, showNewMarkers } from "./graph-views"
 import { useTheme } from "@/hooks/useTheme"
 import type { KnowledgeEdgeKind, KnowledgeGraphNode, ProjectKnowledge } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -22,11 +23,11 @@ import { cn } from "@/lib/utils"
 /** Which node kinds are visible (the pop-out toolbar toggles them). */
 export interface GraphFilter {
   topics: boolean
+  subtopics: boolean
   hypotheses: boolean
-  tickers: boolean
 }
 
-export const ALL_KINDS: GraphFilter = { topics: true, hypotheses: true, tickers: true }
+export const ALL_KINDS: GraphFilter = { topics: true, subtopics: true, hypotheses: true }
 
 const FIT_OPTIONS = { padding: 0.08, duration: 300 }
 
@@ -35,11 +36,11 @@ interface Props {
   /** Title of the selected topic / hypothesis. */
   selectedTitle: string | null
   onSelectNode: (n: KnowledgeGraphNode) => void
+  /** "key" = key topics + hypotheses (the page), "full" = every topic (the pop-out). */
+  view?: "key" | "full"
   /** 1 on the page, larger in the pop-out (bigger text in nodes). */
   scale?: number
   filter?: GraphFilter
-  /** Hide ticker pills that are not on the watchlist (the page map; the pop-out shows all). */
-  watchlistTickersOnly?: boolean
   /** Lower-case search text: matching nodes are highlighted. */
   search?: string
   /** Bump to re-fit the view. */
@@ -58,6 +59,7 @@ interface KNodeData extends Record<string, unknown> {
   selected: boolean
   dim: boolean
   match: boolean
+  showNew: boolean
 }
 
 type KNode = Node<KNodeData, "k">
@@ -76,8 +78,8 @@ export function nodeTitle(n: KnowledgeGraphNode): string | null {
 }
 
 function visible(n: KnowledgeGraphNode, f: GraphFilter): boolean {
-  if (n.kind === "ticker") return f.tickers
   if (n.kind === "hypothesis") return f.hypotheses
+  if (n.kind === "topic" && n.role !== "hub") return f.subtopics
   if (n.kind === "topic" || n.kind === "external") return f.topics
   return true
 }
@@ -95,8 +97,8 @@ function GraphInner({
   selectedTitle,
   onSelectNode,
   scale = 1,
+  view = "key",
   filter = ALL_KINDS,
-  watchlistTickersOnly = false,
   search = "",
   fitSignal = 0,
   focusId = null,
@@ -107,8 +109,9 @@ function GraphInner({
   // React Flow tags its container "light"/"dark"; keep it in step with the app
   // theme, or the app's `.light` token block would apply inside a dark map.
   const { theme } = useTheme()
-  const graph = data.graph
+  const graph = useMemo(() => (view === "key" ? keyTopicsGraph(data.graph) : fullGraph(data.graph)), [data.graph, view])
   const area = data.area
+  const showNew = useMemo(() => showNewMarkers(data), [data])
 
   // Layout once per data load / scale; positions are then fixed (no jitter while reading).
   const layout = useMemo(() => computeLayout(graph.nodes, graph.edges, scale), [graph, scale])
@@ -137,10 +140,10 @@ function GraphInner({
     () =>
       new Set(
         graph.nodes
-          .filter((n) => visible(n, filter) && !(watchlistTickersOnly && n.kind === "ticker" && !n.on_watchlist))
+          .filter((n) => visible(n, filter))
           .map((n) => n.id),
       ),
-    [graph, filter, watchlistTickersOnly],
+    [graph, filter],
   )
   const neighbours = useMemo(() => {
     const m = new Map<string, Set<string>>()
@@ -178,10 +181,11 @@ function GraphInner({
               selected: !!selectedTitle && nodeTitle(n) === selectedTitle && n.kind !== "external",
               dim: (!!lit && !lit.has(n.id)) || (!!q && !n.label.toLowerCase().includes(q)),
               match: !!q && n.label.toLowerCase().includes(q),
+              showNew,
             },
           }
         }),
-    [graph, shownIds, positions, layout, scale, area, selectedTitle, lit, q],
+    [graph, shownIds, positions, layout, scale, area, selectedTitle, lit, q, showNew],
   )
 
   const edges: KEdge[] = useMemo(
@@ -269,32 +273,33 @@ function Handles() {
   )
 }
 
-/** Colour family of a topic node: equity research = plum, learning = teal (accent). */
+/** Colour family of a topic node: equity research = plum, learning = green-teal. */
 function tint(area: string | undefined): string {
-  return area === "learning" ? "--color-accent" : "--color-invest"
+  return area === "learning" ? "--color-success" : "--color-invest"
 }
 
 const KnowledgeNode = memo(function KnowledgeNode({ data }: NodeProps<KNode>) {
-  const { node: n, box, scale, selected, dim, match } = data
+  const { node: n, box, scale, selected, dim, match, showNew } = data
   const fs = (px: number) => `${px * scale}px`
   const base = cn(
     "relative flex h-full w-full cursor-pointer items-center justify-center whitespace-nowrap transition-opacity duration-150",
-    dim && "opacity-25",
+    dim && "opacity-20",
   )
-  const ring = match ? "0 0 0 3px rgb(var(--color-warning) / 0.45)" : undefined
-  const newDot = n.new ? (
-    <span
-      className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-info ring-2 ring-bg-panel"
-      style={{ width: 8 * scale, height: 8 * scale }}
-      title="new since last update"
-    />
-  ) : null
+  const ring = match ? "0 0 0 3px rgb(var(--color-warning) / 0.55)" : selected ? "0 2px 10px rgb(0 0 0 / 0.18)" : undefined
+  const newDot =
+    showNew && n.new ? (
+      <span
+        className="absolute -right-1 -top-1 rounded-full bg-info ring-2 ring-bg-panel"
+        style={{ width: 8 * scale, height: 8 * scale }}
+        title="new since last update"
+      />
+    ) : null
 
   if (n.kind === "root") {
     return (
       <div
-        className={cn(base, "rounded-md border border-text-label/60 bg-bg font-semibold text-text")}
-        style={{ fontSize: fs(13), borderWidth: selected ? 2 : 1, boxShadow: ring }}
+        className={cn(base, "rounded-md bg-text font-semibold text-bg-panel")}
+        style={{ fontSize: fs(13.5), boxShadow: ring }}
       >
         <Handles />
         {n.label}
@@ -308,16 +313,16 @@ const KnowledgeNode = memo(function KnowledgeNode({ data }: NodeProps<KNode>) {
       <div className={cn(base, "justify-start gap-[6px]")} title={n.title}>
         <Handles />
         <span
-          className="shrink-0 rotate-45 bg-warning/15"
+          className="shrink-0 rotate-45 bg-warning/25"
           style={{
             width: d,
             height: d,
             marginLeft: (box.anchorX ?? 13) - d / 2,
-            border: `${selected ? 2.5 : 1.5}px ${n.proposed ? "dashed" : "solid"} rgb(var(--color-warning))`,
+            border: `${selected ? 3 : 2}px ${n.proposed ? "dashed" : "solid"} rgb(var(--color-warning))`,
             boxShadow: ring,
           }}
         />
-        <span className="truncate font-medium text-warning" style={{ fontSize: fs(11), marginLeft: 4 * scale }}>
+        <span className="truncate font-semibold text-warning" style={{ fontSize: fs(11.5), marginLeft: 4 * scale }}>
           {shortHypLabel(n)}
         </span>
         {newDot}
@@ -325,33 +330,15 @@ const KnowledgeNode = memo(function KnowledgeNode({ data }: NodeProps<KNode>) {
     )
   }
 
-  if (n.kind === "ticker") {
-    const on = n.on_watchlist
-    return (
-      <div
-        className={cn(
-          base,
-          "rounded-full font-semibold",
-          on ? "border border-success/70 bg-success/10 text-success" : "border border-dashed border-text-disabled text-text-label",
-        )}
-        style={{ fontSize: fs(11), boxShadow: ring }}
-        title={on ? `${n.label} · on watchlist` : `${n.label} · not on watchlist`}
-      >
-        <Handles />
-        {n.label}
-      </div>
-    )
-  }
-
   if (n.kind === "external") {
     return (
       <div
-        className={cn(base, "rounded-md border border-dashed border-text-label/70 bg-bg-panel text-text-secondary")}
+        className={cn(base, "rounded-md border-[1.5px] border-dashed border-text-secondary bg-bg-panel font-medium text-text-secondary")}
         style={{ fontSize: fs(11), boxShadow: ring }}
         title={`${n.title} · other project`}
       >
         <Handles />
-        {n.label} <span className="ml-1 text-text-label">↗</span>
+        {n.label} <span className="ml-1">↗</span>
       </div>
     )
   }
@@ -373,12 +360,11 @@ const KnowledgeNode = memo(function KnowledgeNode({ data }: NodeProps<KNode>) {
   const hub = n.role === "hub"
   return (
     <div
-      className={cn(base, "rounded-md", hub ? "font-semibold" : "font-normal")}
+      className={cn(base, "rounded-md", hub ? "font-semibold text-text" : "font-medium text-text")}
       style={{
-        fontSize: fs(hub ? 12.5 : 11),
-        color: `rgb(var(${v}))`,
-        background: `rgb(var(${v}) / ${hub ? 0.13 : 0.06})`,
-        border: `${selected ? 2.5 : 1}px solid rgb(var(${v}) / ${selected ? 1 : hub ? 0.6 : 0.35})`,
+        fontSize: fs(hub ? 13 : 11.5),
+        background: hub ? `rgb(var(${v}) / 0.22)` : "rgb(var(--color-bg-panel))",
+        border: `${selected ? 3 : hub ? 2 : 1.5}px solid rgb(var(${v}) / ${hub || selected ? 1 : 0.7})`,
         boxShadow: ring,
       }}
     >
@@ -405,17 +391,17 @@ function centre(node: ReturnType<typeof useInternalNode>) {
 function edgeStyle(kind: KnowledgeEdgeKind, area: string): { stroke: string; dash?: string; width: number } {
   switch (kind) {
     case "tree":
-      return { stroke: "rgb(var(--color-text-label) / 0.45)", width: 1.2 }
+      return { stroke: "rgb(var(--color-text-secondary) / 0.75)", width: 1.8 }
     case "related":
-      return { stroke: `rgb(var(${tint(area)}) / 0.65)`, dash: "5 4", width: 1.1 }
+      return { stroke: `rgb(var(${tint(area)}) / 0.9)`, dash: "6 4", width: 1.6 }
     case "cross":
-      return { stroke: "rgb(var(--color-text-label) / 0.7)", dash: "5 4", width: 1.1 }
+      return { stroke: "rgb(var(--color-text-secondary) / 0.8)", dash: "6 4", width: 1.5 }
     case "archive":
-      return { stroke: "rgb(var(--color-text-disabled) / 0.9)", dash: "2 4", width: 1 }
+      return { stroke: "rgb(var(--color-text-label) / 0.8)", dash: "2 4", width: 1.2 }
     case "hypothesis":
-      return { stroke: "rgb(var(--color-warning) / 0.75)", dash: "5 4", width: 1.1 }
+      return { stroke: "rgb(var(--color-warning) / 0.95)", dash: "6 4", width: 1.6 }
     case "ticker":
-      return { stroke: "rgb(var(--color-success) / 0.35)", width: 1 }
+      return { stroke: "rgb(var(--color-success) / 0.5)", width: 1 }
   }
 }
 
@@ -450,15 +436,3 @@ function KnowledgeEdge({ id, source, target, data }: EdgeProps<KEdge>) {
 }
 
 const EDGE_TYPES = { k: KnowledgeEdge }
-
-/** One-line legend under the map. */
-export function GraphLegend({ learning }: { learning: boolean }) {
-  return (
-    <p className="text-center text-[11px] text-text-label">
-      box = topic (bold = hub, light = sub-topic)
-      {!learning && " · diamond = hypothesis (dashed = proposed by Claude) · green pill = watchlist ticker"}
-      {" · dashed = cross-link · grey dashed = other project · "}
-      <span className="inline-block h-1.5 w-1.5 translate-y-[-1px] rounded-full bg-info" /> = new since last update
-    </p>
-  )
-}

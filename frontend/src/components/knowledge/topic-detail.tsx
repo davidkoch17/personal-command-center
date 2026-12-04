@@ -8,6 +8,7 @@ import { knowledgeVisualUrl } from "@/hooks/useProjectKnowledge"
 import type { KnowledgeHypothesis, KnowledgeNote, KnowledgeRef, KnowledgeSource, KnowledgeTopic } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { TopicLink, useKnowledge } from "./knowledge-context"
+import { showNewMarkers } from "./graph-views"
 
 /**
  * Detail box for the selected topic or hypothesis: takeaway, key points, key
@@ -48,6 +49,7 @@ function Meta({ note }: { note: KnowledgeNote }) {
 }
 
 function Header({ note, badges }: { note: KnowledgeNote; badges?: ReactNode }) {
+  const { data } = useKnowledge()
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -56,7 +58,7 @@ function Header({ note, badges }: { note: KnowledgeNote; badges?: ReactNode }) {
           {note.title}
         </h2>
         {badges}
-        {note.new && (
+        {note.new && showNewMarkers(data) && (
           <span className="rounded-full bg-info/10 px-1.5 py-0.5 text-[10px] font-medium text-info">new</span>
         )}
       </div>
@@ -128,23 +130,24 @@ function TopicBody({ t, compact }: { t: KnowledgeTopic; compact: boolean }) {
         </div>
       )}
 
-      <Sources sources={t.sources} />
-      <Linked
-        groups={[
-          ["parent", t.parent_ref ? [t.parent_ref] : []],
-          ["sub-topics", t.children],
-          ["related", t.related_refs],
-          ["hypotheses", t.hypothesis_refs],
-        ]}
-        tickers={t.tickers}
-      />
-
       {t.open_questions.length > 0 && (
         <div>
           <Label>open questions</Label>
           <Bullets items={t.open_questions} className="text-text-secondary" />
         </div>
       )}
+
+      <Connected
+        compact={compact}
+        groups={[
+          ["sub-topics", t.children],
+          ["part of", t.parent_ref ? [t.parent_ref] : []],
+          ["related", t.related_refs],
+          ["hypotheses", t.hypothesis_refs],
+        ]}
+      />
+      <Tickers tickers={t.tickers} />
+      <Sources sources={t.sources} />
 
       <MyView note={t} />
     </div>
@@ -218,8 +221,9 @@ function HypothesisDetail({ h, compact }: { h: KnowledgeHypothesis; compact: boo
         </div>
       )}
 
+      <Connected compact={compact} groups={[["linked topics", h.link_refs]]} />
+      <Tickers tickers={h.tickers} />
       <Sources sources={h.sources} />
-      <Linked groups={[["linked topics", h.link_refs]]} tickers={h.tickers} />
       <MyView note={h} />
     </div>
   )
@@ -259,53 +263,72 @@ function Sources({ sources }: { sources: KnowledgeSource[] }) {
   )
 }
 
-function Linked({ groups, tickers }: { groups: [string, KnowledgeRef[]][]; tickers: string[] }) {
+/** Topics connected to this one, each with its one-line takeaway, so the box explains the neighbourhood. */
+function Connected({ groups, compact }: { groups: [string, KnowledgeRef[]][]; compact: boolean }) {
+  const { data } = useKnowledge()
   const nonEmpty = groups.filter(([, refs]) => refs.length)
-  if (!nonEmpty.length && !tickers.length) return null
+  if (!nonEmpty.length) return null
+  const summary = (r: KnowledgeRef): string | null => {
+    if (r.project_id !== data.project_id) return null
+    if (r.kind === "hypothesis") {
+      const h = data.hypotheses.find((x) => x.title === r.title)
+      return h ? `${h.status}${h.proposed ? " · proposed by Claude" : ""}` : null
+    }
+    return data.topics.find((x) => x.title === r.title)?.takeaway ?? null
+  }
   return (
-    <div>
-      <Label>linked</Label>
-      <div className="space-y-1 text-sm">
-        {nonEmpty.map(([name, refs]) => (
-          <div key={name} className="flex flex-wrap gap-x-1.5">
-            <span className="text-text-label">{name}:</span>
-            {refs.map((r, i) => (
-              <span key={r.title}>
-                <TopicLink refTo={r} label={r.kind === "hypothesis" && r.id ? `${r.id} ${r.title}` : r.title} />
-                {i < refs.length - 1 && <span className="text-text-label">,</span>}
-              </span>
-            ))}
-          </div>
-        ))}
-        {tickers.length > 0 && <TickerLinks tickers={tickers} />}
-      </div>
+    <div className="space-y-3">
+      {nonEmpty.map(([name, refs]) => (
+        <div key={name}>
+          <Label>{name}</Label>
+          <ul className={cn("grid gap-2", !compact && "md:grid-cols-2")}>
+            {refs.map((r) => {
+              const s = summary(r)
+              return (
+                <li key={r.title} className="rounded-sm border border-border bg-bg/50 px-3 py-2">
+                  <TopicLink
+                    refTo={r}
+                    label={r.kind === "hypothesis" && r.id ? `${r.id} · ${r.title}` : r.title}
+                    className={cn("text-sm font-medium no-underline hover:underline", r.kind === "hypothesis" ? "text-warning" : "text-text")}
+                  />
+                  {s && (
+                    <p className="mt-0.5 text-xs leading-snug text-text-secondary">
+                      <InlineMd text={s} />
+                    </p>
+                  )}
+                  {r.project_id !== data.project_id && (
+                    <p className="mt-0.5 text-xs text-text-label">in another project</p>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      ))}
     </div>
   )
 }
 
-function TickerLinks({ tickers }: { tickers: string[] }) {
+/** Tickers named in the note, as plain text (on the watchlist = darker). */
+function Tickers({ tickers }: { tickers: string[] }) {
   const { data } = useKnowledge()
+  if (!tickers.length) return null
   const onList = new Map((data.watchlist_links ?? []).map((w) => [w.ticker, w.on_watchlist]))
   return (
-    <div className="flex flex-wrap gap-x-1.5">
-      <span className="text-text-label">tickers:</span>
-      {tickers.map((tk, i) => {
-        const on = onList.get(tk) ?? false
-        return (
-          <span key={tk}>
-            <button
-              type="button"
-              onClick={() => window.open(`/workspace/watchlist/${encodeURIComponent(tk)}`, "_blank")}
-              title={on ? "on watchlist" : "not on watchlist"}
-              className={cn("font-semibold hover:underline", on ? "text-success" : "text-text-label")}
-            >
-              {tk}
-            </button>
-            {i < tickers.length - 1 && <span className="text-text-label">,</span>}
+    <p className="text-sm text-text-secondary">
+      <span className="text-text-label">Tickers mentioned: </span>
+      {tickers.map((tk, i) => (
+        <span key={tk}>
+          <span
+            className={onList.get(tk) ? "font-semibold text-text" : "text-text-label"}
+            title={onList.get(tk) ? "on your watchlist" : "not on your watchlist"}
+          >
+            {tk}
           </span>
-        )
-      })}
-    </div>
+          {i < tickers.length - 1 && ", "}
+        </span>
+      ))}
+    </p>
   )
 }
 

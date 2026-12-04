@@ -205,7 +205,7 @@ function NavList({
  */
 export function Sidebar() {
   return (
-    <nav className="no-print hidden min-[800px]:block w-16 min-[1100px]:w-[220px] shrink-0 overflow-y-auto border-r border-border bg-bg-panel py-4 transition-[width]">
+    <nav className="no-print sticky top-0 hidden h-screen self-start min-[800px]:block w-16 min-[1100px]:w-[220px] shrink-0 overflow-y-auto border-r border-border bg-bg-panel py-4 transition-[width]">
       <NavList showLabels={false} />
     </nav>
   )
