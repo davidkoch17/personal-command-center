@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react"
-import { FileText, File as FileIcon, X } from "lucide-react"
+import { ChevronRight, FileText, File as FileIcon, X } from "lucide-react"
 import { InlineMd } from "@/components/ui/inline-markdown"
 import { ChatMarkdown } from "@/components/chat/chat-markdown"
 import { openInOs } from "@/lib/open-in-os"
@@ -137,10 +137,10 @@ function TopicBody({ t, compact }: { t: KnowledgeTopic; compact: boolean }) {
         </div>
       )}
 
+      <SubTopics key={t.title} refs={t.children} />
       <Connected
         compact={compact}
         groups={[
-          ["sub-topics", t.children],
           ["part of", t.parent_ref ? [t.parent_ref] : []],
           ["related", t.related_refs],
           ["hypotheses", t.hypothesis_refs],
@@ -260,6 +260,117 @@ function Sources({ sources }: { sources: KnowledgeSource[] }) {
         })}
       </ul>
     </div>
+  )
+}
+
+/**
+ * Sub-topics as drop-downs: closed they show title + takeaway, open they show
+ * the whole note (key points, key visual, details, open questions, my view),
+ * so a hub can be read in one place without clicking through.
+ */
+function SubTopics({ refs }: { refs: KnowledgeRef[] }) {
+  const { data } = useKnowledge()
+  const topics = refs
+    .map((r) => (r.project_id === data.project_id ? data.topics.find((x) => x.title === r.title) : undefined))
+    .filter((t): t is KnowledgeTopic => !!t)
+  const [open, setOpen] = useState<Set<string>>(new Set())
+  if (!topics.length) return null
+  const allOpen = open.size === topics.length
+  const toggle = (title: string) =>
+    setOpen((o) => {
+      const n = new Set(o)
+      if (n.has(title)) n.delete(title)
+      else n.add(title)
+      return n
+    })
+  return (
+    <div>
+      <div className="mb-1.5 flex items-baseline justify-between gap-2">
+        <div className="label">sub-topics</div>
+        <button
+          type="button"
+          onClick={() => setOpen(allOpen ? new Set() : new Set(topics.map((t) => t.title)))}
+          className="font-mono text-[11px] text-text-label hover:text-accent"
+        >
+          {allOpen ? "collapse all" : "expand all"}
+        </button>
+      </div>
+      <ul className="space-y-2">
+        {topics.map((t) => (
+          <SubTopicItem key={t.title} t={t} open={open.has(t.title)} onToggle={() => toggle(t.title)} />
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function SubTopicItem({ t, open, onToggle }: { t: KnowledgeTopic; open: boolean; onToggle: () => void }) {
+  const { data } = useKnowledge()
+  const visual = t.key_visual && t.key_visual_exists ? knowledgeVisualUrl(data.project_id, t.key_visual) : null
+  return (
+    <li className="rounded-sm border border-border bg-bg/50">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        className="flex w-full items-start gap-2 px-3 py-2 text-left"
+      >
+        <ChevronRight
+          className={cn("mt-0.5 h-4 w-4 shrink-0 text-text-label transition-transform", open && "rotate-90")}
+        />
+        <span className="min-w-0">
+          <span className="block text-sm font-medium text-text">{t.title}</span>
+          {t.takeaway && (
+            <span className="mt-0.5 block text-xs leading-snug text-text-secondary">
+              <InlineMd text={t.takeaway} />
+            </span>
+          )}
+        </span>
+      </button>
+      {open && (
+        <div className="space-y-3 border-t border-border px-3 pb-3 pl-9 pt-2.5">
+          {t.key_points.length > 0 && (
+            <div>
+              <Label>key points</Label>
+              <Bullets items={t.key_points} />
+            </div>
+          )}
+          {visual && (
+            <div>
+              <Label>key visual</Label>
+              <KeyVisual src={visual} alt={`${t.title}: key visual`} />
+            </div>
+          )}
+          {t.details_md && (
+            <div>
+              <Label>details</Label>
+              <div className="text-sm text-text-secondary">
+                <ChatMarkdown text={t.details_md} />
+              </div>
+            </div>
+          )}
+          {t.open_questions.length > 0 && (
+            <div>
+              <Label>open questions</Label>
+              <Bullets items={t.open_questions} className="text-text-secondary" />
+            </div>
+          )}
+          {!t.my_view_empty && (
+            <div>
+              <Label>my view</Label>
+              <div className="text-sm text-text">
+                <ChatMarkdown text={t.my_view_md} />
+              </div>
+            </div>
+          )}
+          <TopicLink
+            refTo={{ title: t.title, project_id: data.project_id }}
+            label="open this topic →"
+            className="font-mono text-[11px] text-accent no-underline hover:underline"
+          />
+        </div>
+      )}
+    </li>
   )
 }
 

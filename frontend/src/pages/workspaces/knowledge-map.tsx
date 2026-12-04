@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, useParams } from "react-router-dom"
 import { Maximize2, Search } from "lucide-react"
 import { KnowledgeProvider, useKnowledge } from "@/components/knowledge/knowledge-context"
@@ -47,6 +47,54 @@ const FILTER_LABELS: [keyof GraphFilter, string][] = [
   ["hypotheses", "hypotheses"],
 ]
 
+const MIN_PANEL = 320
+const MIN_MAP = 400
+const PANEL_KEY = "knowledge-popout-panel-w"
+
+/**
+ * Width of the right-hand detail panel, set by dragging the gap between map and
+ * panel (null = default 25 %). Remembered in localStorage; double-click resets.
+ */
+function useResizablePanel() {
+  const rowRef = useRef<HTMLDivElement>(null)
+  const [dragging, setDragging] = useState(false)
+  const [panelW, setPanelW] = useState<number | null>(() => {
+    const v = Number(localStorage.getItem(PANEL_KEY))
+    return Number.isFinite(v) && v >= MIN_PANEL ? v : null
+  })
+
+  useEffect(() => {
+    if (panelW === null) localStorage.removeItem(PANEL_KEY)
+    else localStorage.setItem(PANEL_KEY, String(Math.round(panelW)))
+  }, [panelW])
+
+  function startDrag(e: React.PointerEvent) {
+    const row = rowRef.current
+    if (!row || e.button !== 0) return
+    e.preventDefault()
+    const rect = row.getBoundingClientRect()
+    const padRight = parseFloat(getComputedStyle(row).paddingRight) || 0
+    setDragging(true)
+    const prevSelect = document.body.style.userSelect
+    document.body.style.userSelect = "none"
+    const move = (ev: PointerEvent) => {
+      const w = rect.right - padRight - ev.clientX - 8 // 8 = half the handle
+      const max = rect.width - MIN_MAP
+      setPanelW(Math.max(MIN_PANEL, Math.min(max, w)))
+    }
+    const up = () => {
+      setDragging(false)
+      document.body.style.userSelect = prevSelect
+      window.removeEventListener("pointermove", move)
+      window.removeEventListener("pointerup", up)
+    }
+    window.addEventListener("pointermove", move)
+    window.addEventListener("pointerup", up)
+  }
+
+  return { rowRef, panelW, setPanelW, startDrag, dragging }
+}
+
 function MapWindow() {
   const { data, note } = useKnowledge()
   const onNode = useSelectNode()
@@ -55,6 +103,7 @@ function MapWindow() {
   const [fit, setFit] = useState(0)
   const [focus, setFocus] = useState<{ id: string | null; n: number }>({ id: null, n: 0 })
   const learning = data.area === "learning"
+  const { rowRef, panelW, setPanelW, startDrag, dragging } = useResizablePanel()
 
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -129,8 +178,8 @@ function MapWindow() {
         </div>
       </header>
 
-      <div className="flex min-h-0 flex-1 gap-4 p-4">
-        <div className="flex min-w-0 basis-3/4 flex-col">
+      <div ref={rowRef} className="flex min-h-0 flex-1 p-4">
+        <div className="flex min-w-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 overflow-hidden rounded-md border border-border bg-bg-panel">
             <KnowledgeGraph
               data={data}
@@ -146,7 +195,29 @@ function MapWindow() {
             />
           </div>
         </div>
-        <aside className="min-w-[320px] basis-1/4 overflow-y-auto rounded-md border border-border bg-bg-panel p-4">
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="drag to resize the detail panel"
+          title="drag to resize · double-click to reset"
+          onPointerDown={startDrag}
+          onDoubleClick={() => setPanelW(null)}
+          className={cn(
+            "group flex w-4 shrink-0 cursor-col-resize touch-none items-center justify-center",
+            dragging && "cursor-col-resize",
+          )}
+        >
+          <span
+            className={cn(
+              "h-12 w-1 rounded-full bg-border transition-colors group-hover:bg-accent",
+              dragging && "bg-accent",
+            )}
+          />
+        </div>
+        <aside
+          className="shrink-0 overflow-y-auto rounded-md border border-border bg-bg-panel p-4"
+          style={{ width: panelW ?? "25%", minWidth: MIN_PANEL }}
+        >
           <Warnings warnings={data.warnings} />
           <TopicDetail compact />
         </aside>
