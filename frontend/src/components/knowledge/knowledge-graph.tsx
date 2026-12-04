@@ -273,6 +273,11 @@ function Handles() {
   )
 }
 
+/** Opaque mix of a theme colour with the panel background (a lighter, still solid fill). */
+function SOLID(v: string, amount: number): string {
+  return `color-mix(in srgb, rgb(var(${v})) ${Math.round(amount * 100)}%, rgb(var(--color-bg-panel)))`
+}
+
 /** Colour family of a topic node: equity research = plum, learning = green-teal. */
 function tint(area: string | undefined): string {
   return area === "learning" ? "--color-success" : "--color-invest"
@@ -285,7 +290,12 @@ const KnowledgeNode = memo(function KnowledgeNode({ data }: NodeProps<KNode>) {
     "relative flex h-full w-full cursor-pointer items-center justify-center whitespace-nowrap transition-opacity duration-150",
     dim && "opacity-20",
   )
-  const ring = match ? "0 0 0 3px rgb(var(--color-warning) / 0.55)" : selected ? "0 2px 10px rgb(0 0 0 / 0.18)" : undefined
+  // solid fills everywhere: selection = outline in the text colour, search match = amber halo
+  const ring = match
+    ? "0 0 0 3px rgb(var(--color-warning) / 0.6)"
+    : selected
+      ? "0 0 0 2px rgb(var(--color-bg-panel)), 0 0 0 4.5px rgb(var(--color-text)), 0 3px 10px rgb(0 0 0 / 0.2)"
+      : "0 1px 3px rgb(0 0 0 / 0.14)"
   const newDot =
     showNew && n.new ? (
       <span
@@ -313,16 +323,26 @@ const KnowledgeNode = memo(function KnowledgeNode({ data }: NodeProps<KNode>) {
       <div className={cn(base, "justify-start gap-[6px]")} title={n.title}>
         <Handles />
         <span
-          className="shrink-0 rotate-45 bg-warning/25"
+          className="shrink-0 rotate-45 bg-warning"
           style={{
             width: d,
             height: d,
             marginLeft: (box.anchorX ?? 13) - d / 2,
-            border: `${selected ? 3 : 2}px ${n.proposed ? "dashed" : "solid"} rgb(var(--color-warning))`,
+            // proposed (not yet confirmed by David) = lighter solid amber
+            background: n.proposed ? SOLID("--color-warning", 0.55) : undefined,
             boxShadow: ring,
           }}
         />
-        <span className="truncate font-semibold text-warning" style={{ fontSize: fs(11.5), marginLeft: 4 * scale }}>
+        <span
+          className={cn("truncate rounded font-semibold", n.proposed ? "text-text" : "text-white")}
+          style={{
+            fontSize: fs(11.5),
+            marginLeft: 4 * scale,
+            padding: `${2 * scale}px ${7 * scale}px`,
+            background: n.proposed ? SOLID("--color-warning", 0.55) : "rgb(var(--color-warning))",
+            boxShadow: "0 1px 3px rgb(0 0 0 / 0.14)",
+          }}
+        >
           {shortHypLabel(n)}
         </span>
         {newDot}
@@ -333,7 +353,7 @@ const KnowledgeNode = memo(function KnowledgeNode({ data }: NodeProps<KNode>) {
   if (n.kind === "external") {
     return (
       <div
-        className={cn(base, "rounded-md border-[1.5px] border-dashed border-text-secondary bg-bg-panel font-medium text-text-secondary")}
+        className={cn(base, "rounded-md bg-text-secondary font-medium text-white")}
         style={{ fontSize: fs(11), boxShadow: ring }}
         title={`${n.title} · other project`}
       >
@@ -348,8 +368,8 @@ const KnowledgeNode = memo(function KnowledgeNode({ data }: NodeProps<KNode>) {
   if (n.role === "archived") {
     return (
       <div
-        className={cn(base, "rounded border border-text-disabled bg-bg text-text-label")}
-        style={{ fontSize: fs(10), borderWidth: selected ? 2 : 1, boxShadow: ring }}
+        className={cn(base, "rounded text-text-secondary")}
+        style={{ fontSize: fs(10), background: SOLID("--color-text-secondary", 0.25), boxShadow: ring }}
         title="archived · reading material only"
       >
         <Handles />
@@ -360,11 +380,11 @@ const KnowledgeNode = memo(function KnowledgeNode({ data }: NodeProps<KNode>) {
   const hub = n.role === "hub"
   return (
     <div
-      className={cn(base, "rounded-md", hub ? "font-semibold text-text" : "font-medium text-text")}
+      className={cn(base, "rounded-md", hub ? "font-semibold text-white" : "font-medium text-text")}
       style={{
         fontSize: fs(hub ? 13 : 11.5),
-        background: hub ? `rgb(var(${v}) / 0.22)` : "rgb(var(--color-bg-panel))",
-        border: `${selected ? 3 : hub ? 2 : 1.5}px solid rgb(var(${v}) / ${hub || selected ? 1 : 0.7})`,
+        // key topics: full colour; sub-topics: lighter solid shade of the same colour
+        background: hub ? `rgb(var(${v}))` : SOLID(v, 0.4),
         boxShadow: ring,
       }}
     >

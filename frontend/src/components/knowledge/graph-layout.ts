@@ -35,7 +35,7 @@ export function nodeBox(n: KnowledgeGraphNode, scale: number): NodeBox {
     case "hypothesis": {
       const words = (n.title ?? n.label).split(/\s+/)
       const label = (n.hyp_id ? n.hyp_id.length + 1 : 0) + words.slice(0, 3).join(" ").length + (words.length > 3 ? 2 : 0)
-      w = 26 + 6 + label * CHAR.hyp
+      w = 26 + 6 + label * CHAR.hyp + 16 // + padding of the solid label pill
       h = 26
       anchorX = 13
       break
