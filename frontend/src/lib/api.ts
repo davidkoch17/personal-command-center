@@ -1,4 +1,9 @@
-const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:8000"
+// The built app is served by the backend itself, so it talks to whatever host it
+// was opened from (localhost on the PC, the Tailscale address on the iPhone).
+// Only the Vite dev server needs an explicit backend address.
+const API_BASE =
+  import.meta.env.VITE_API_BASE ||
+  (import.meta.env.DEV ? "http://localhost:8000" : window.location.origin)
 
 export class ApiError extends Error {
   constructor(
