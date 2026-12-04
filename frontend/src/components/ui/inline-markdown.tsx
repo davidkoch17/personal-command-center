@@ -20,6 +20,19 @@ const TOKEN =
 
 const WikilinkContext = createContext(false)
 
+/**
+ * Optional custom renderer for wikilinks (e.g. the knowledge hub, where
+ * [[Topic]] selects a topic instead of opening Obsidian). Return null to fall
+ * back to the default behaviour.
+ */
+export type WikilinkRenderer = (target: string, label: string, key: number) => ReactNode | null
+const WikilinkRendererContext = createContext<WikilinkRenderer | null>(null)
+
+/** Renders every wikilink in descendant <InlineMd> through `render` (null = default). */
+export function WikilinkRendererProvider({ render, children }: { render: WikilinkRenderer; children: ReactNode }) {
+  return <WikilinkRendererContext.Provider value={render}>{children}</WikilinkRendererContext.Provider>
+}
+
 /** Turns Obsidian wikilinks inside any descendant <InlineMd> into clickable links. */
 export function WikilinkProvider({ children }: { children: ReactNode }) {
   return <WikilinkContext.Provider value={true}>{children}</WikilinkContext.Provider>
@@ -48,7 +61,7 @@ function WikiLink({ target, label }: { target: string; label: string }) {
   }
   const ext = path.match(/\.([a-z0-9]{1,6})$/i)?.[1]?.toLowerCase()
   if (!ext || ext === "md") {
-    const href = `obsidian://open?vault=David_Work_OS&file=${encodeURIComponent(path)}`
+    const href = `obsidian://open?vault=${encodeURIComponent('1 - Home')}&file=${encodeURIComponent(path)}`
     return (
       <a href={href} onClick={stop} className={cls} title={path}>
         {label}
@@ -71,7 +84,7 @@ function WikiLink({ target, label }: { target: string; label: string }) {
   )
 }
 
-function parseInline(text: string, links: boolean): ReactNode[] {
+function parseInline(text: string, links: boolean, render: WikilinkRenderer | null = null): ReactNode[] {
   const out: ReactNode[] = []
   let rest = text
   let key = 0
@@ -81,11 +94,13 @@ function parseInline(text: string, links: boolean): ReactNode[] {
     if (m[2] !== undefined) {
       const target = m[2].trim()
       const label = (m[3] ?? target.split("/").pop() ?? target).trim()
-      out.push(links ? <WikiLink key={key++} target={target} label={label} /> : label)
+      const k = key++
+      const custom = render ? render(target, label, k) : null
+      out.push(custom ?? (links ? <WikiLink key={k} target={target} label={label} /> : label))
     } else if (m[5] !== undefined) {
       out.push(
         <strong key={key++} className="font-semibold text-text">
-          {parseInline(m[5], links)}
+          {parseInline(m[5], links, render)}
         </strong>,
       )
     } else if (m[7] !== undefined) {
@@ -105,6 +120,7 @@ function parseInline(text: string, links: boolean): ReactNode[] {
 
 export function InlineMd({ text }: { text: string | null | undefined }): ReactNode {
   const links = useContext(WikilinkContext)
+  const render = useContext(WikilinkRendererContext)
   if (!text) return null
-  return <>{parseInline(text, links)}</>
+  return <>{parseInline(text, links, render)}</>
 }

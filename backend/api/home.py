@@ -142,7 +142,7 @@ def _project_card(
             next_action = proj.get("next_step") or "(no next step)"
             try:
                 root = workspace.project_root(project_id)
-                readme = vault.read_md(root / "README.md")
+                readme = vault.read_md(workspace.system_file(root, "README.md"))
                 steps = [s for s in workspace.parse_next_steps(readme) if not s["checked"]]
                 if steps:
                     next_action = steps[0]["text"]

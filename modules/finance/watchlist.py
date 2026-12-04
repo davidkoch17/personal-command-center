@@ -11,7 +11,7 @@ is **DEPRECATED** — kept only as a one-time migration source
 
 Vault-write rule: appends go through :func:`core.vault.write_md`, which saves a
 ``.bak`` first and uses plain Python file I/O (never the Edit/Write tool) — the
-OneDrive-safe path required for any file under ``David_Work_OS``.
+OneDrive-safe path required for any file under ``Home``.
 """
 from __future__ import annotations
 

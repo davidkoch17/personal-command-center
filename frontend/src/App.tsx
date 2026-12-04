@@ -47,6 +47,9 @@ const WatchlistTicker = lazy(() =>
 const Lebensplan = lazy(() =>
   import("@/pages/workspaces/lebensplan").then((m) => ({ default: m.Lebensplan })),
 )
+const KnowledgeMap = lazy(() =>
+  import("@/pages/workspaces/knowledge-map").then((m) => ({ default: m.KnowledgeMap })),
+)
 const BrandVideo = lazy(() =>
   import("@/pages/workspaces/brand-video").then((m) => ({ default: m.BrandVideo })),
 )
@@ -124,6 +127,8 @@ const router = createBrowserRouter([
       { path: "/workspace/portfolio", element: <Lazy><PortfolioWorkspace /></Lazy> },
       { path: "/workspace/money", element: <Lazy><MoneyWorkspace /></Lazy> },
       { path: "/workspace/watchlist/:ticker", element: <Lazy><WatchlistTicker /></Lazy> },
+      // Knowledge map pop-out (ultrawide window, opened from the project page).
+      { path: "/workspace/knowledge/:id", element: <Lazy><KnowledgeMap /></Lazy> },
       { path: "/workspace/brand/:id", element: <Lazy><BrandVideo /></Lazy> },
       { path: "/workspace/lebensplan", element: <Lazy><Lebensplan /></Lazy> },
     ],

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import { lazy, Suspense, useState, type ReactNode } from "react"
 import { Link, useParams } from "react-router-dom"
 import { ChevronDown, ChevronRight, ExternalLink, File, FileText, Folder, Inbox, Send } from "lucide-react"
 import { Panel } from "@/components/ui/panel"
@@ -25,9 +25,15 @@ import {
   type ProjectOverview as Overview,
   type RecentFile,
 } from "@/hooks/useProjectOverview"
+import { useProjectKnowledge } from "@/hooks/useProjectKnowledge"
 import { openInOs } from "@/lib/open-in-os"
 import { toast } from "@/lib/toast-store"
 import { cn } from "@/lib/utils"
+
+// Knowledge hub (map = React Flow + d3-force) only loads for projects that have one.
+const KnowledgeSection = lazy(() =>
+  import("@/components/knowledge/knowledge-section").then((m) => ({ default: m.KnowledgeSection })),
+)
 
 /**
  * One project's overview page, rendered from its `_overview.md`.
@@ -75,6 +81,7 @@ function OverviewBody({ id, ov }: { id: string; ov: Overview }) {
   const next = ov.next_action || ov.status_section.next_action
   const setStatus = useSetProjectStatus()
   const { mine } = useProjectTodoSplit(ov.folder)
+  const { data: knowledge } = useProjectKnowledge(ov.id)
   // Vault folder of this project (for Obsidian links to roadmap docs).
   const vaultDir = ov.overview_vault_path
     ? ov.overview_vault_path.replace(/\/[^/]*$/, "")
@@ -161,6 +168,13 @@ function OverviewBody({ id, ov }: { id: string; ov: Overview }) {
           )}
         </Panel>
       </div>
+
+      {/* 2b. Knowledge hub: only when the project has a "3 - Knowledge" folder */}
+      {knowledge?.exists && (
+        <Suspense fallback={null}>
+          <KnowledgeSection projectId={ov.id} />
+        </Suspense>
+      )}
 
       {/* 3. Roadmap: _roadmap.json swimlanes, else the ## 🗺 list, else nothing */}
       {ov.roadmap ? (

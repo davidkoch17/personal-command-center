@@ -44,6 +44,7 @@ logger = logging.getLogger(__name__)
 OVERVIEW_NAME = "_overview.md"
 # Optional JSON side files (written by Claude chat / the business model; read-only here).
 ROADMAP_NAME = "_roadmap.json"
+from modules.projects.sysfiles import SYSTEM_DIR_NAME, system_file  # noqa: E402
 BP_SUMMARY_REL = "08_Strategie_Konzept/bp_summary.json"  # legacy location
 BP_SUMMARY_NAME = "bp_summary.json"
 # Data contract C: every Excel sheet as a table, next to bp_summary.json (lazy-loaded).
@@ -87,7 +88,7 @@ SECTION_EMOJI = {
     "📊": "plan",
 }
 
-_SKIP_DIR_NAMES = {"!old", "__pycache__", "node_modules"}
+_SKIP_DIR_NAMES = {"!old", "__pycache__", "node_modules", SYSTEM_DIR_NAME}
 _SKIP_FILE_NAMES = {OVERVIEW_NAME, "_bootstrap.py", ".status.json", "desktop.ini", "thumbs.db"}
 
 _WRITE_LOCK = threading.Lock()
@@ -128,7 +129,7 @@ def project_dir(project_id: str) -> Path:
 
 def overview_path(project_id: str) -> Path:
     """Path of the project's ``_overview.md`` (may not exist)."""
-    return project_dir(project_id) / OVERVIEW_NAME
+    return system_file(project_dir(project_id), OVERVIEW_NAME)
 
 
 # --------------------------------------------------------------------------- #
@@ -590,7 +591,7 @@ def recent_files(project_id: str, limit: int = 15) -> list[dict[str, Any]]:
 def read_overview(project_id: str, today: date | None = None) -> dict[str, Any]:
     """Full parsed overview for one project. Missing file -> empty sections."""
     folder = project_dir(project_id)
-    path = folder / OVERVIEW_NAME
+    path = system_file(folder, OVERVIEW_NAME)
     data = parse_overview(_read_text(path), folder, today)
     m = _FOLDER_RE.match(folder.name)
     data.update({
@@ -601,7 +602,7 @@ def read_overview(project_id: str, today: date | None = None) -> dict[str, Any]:
         "overview_path": str(path),
         "overview_vault_path": _vault_rel(path),
     })
-    roadmap, roadmap_err = _read_json(folder / ROADMAP_NAME)
+    roadmap, roadmap_err = _read_json(system_file(folder, ROADMAP_NAME))
     if roadmap_err is None:
         roadmap, roadmap_err = parse_roadmap(roadmap)
     bp_path = _bp_summary_path(folder)

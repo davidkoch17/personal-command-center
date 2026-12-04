@@ -13,8 +13,10 @@ from __future__ import annotations
 import re
 from datetime import date, datetime
 from pathlib import Path
+from modules.projects.sysfiles import system_file
 
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from backend.models.schemas import (
@@ -25,6 +27,7 @@ from core import vault, markdown
 from core.config import PROJECT_INDEX_FILE, VAULT_PATH, get_logger
 from modules.agents import background
 from modules.captures import db as captures_db
+from modules.knowledge import store as knowledge_store
 from modules.projects import agents, handover, overview, workspace
 from modules.todos import store as todo_store
 from modules.time import stats as time_stats
@@ -214,7 +217,7 @@ def list_projects() -> list[ProjectCard]:
         pid = proj["id"]
         try:
             root = workspace.project_root(pid)
-            readme = vault.read_md(root / "README.md")
+            readme = vault.read_md(system_file(root, "README.md"))
         except FileNotFoundError:
             readme = ""
         milestones = workspace.parse_milestones(readme)
@@ -352,6 +355,30 @@ def project_bp_tables(project_id: str) -> dict:
     return data
 
 
+@router.get("/{project_id}/knowledge")
+def project_knowledge(project_id: str) -> dict:
+    """Knowledge base of the project (``3 - Knowledge/``, Datenvertrag D): where we
+    stand, topics, hypotheses, the map graph, latest topics, watchlist links or
+    reading now, and ``warnings``. ``{exists: false}`` when the folder is missing.
+    Read-only; content problems become warnings, never a 500."""
+    try:
+        return knowledge_store.read_knowledge(project_id)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@router.get("/{project_id}/knowledge/visual")
+def project_knowledge_visual(project_id: str, path: str) -> FileResponse:
+    """A key-visual image from ``3 - Knowledge/`` (relative path, images only)."""
+    try:
+        target = knowledge_store.visual_path(project_id, path)
+    except knowledge_store.VisualPathError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    return FileResponse(target, headers={"Cache-Control": "max-age=300"})
+
+
 @router.get("/{project_id}/handover")
 def project_handover(project_id: str, limit: int | None = None) -> dict:
     """Parsed ``_handover.md`` entries (newest first, as written in the file)."""
@@ -394,7 +421,7 @@ def project_workspace(project_id: str) -> dict:
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     pid = proj["id"]
-    readme = vault.read_md(root / "README.md")
+    readme = vault.read_md(system_file(root, "README.md"))
     return {
         "id": pid,
         "name": proj["name"].replace("_", " "),

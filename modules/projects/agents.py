@@ -44,6 +44,7 @@ from pathlib import Path
 from core.config import get_logger
 from modules.agents.background import BG_LOG_DIR
 from modules.agents.claude_cli import run_claude
+from modules.projects.sysfiles import system_file
 from modules.projects.workspace import (
     EXCLUDE_DIRS,
     PRIORITY_EXTENSIONS,
@@ -71,7 +72,7 @@ _RUN_LABEL_PREFIX = "venture"
 # --- Manifest I/O ------------------------------------------------------------
 def manifest_path(project_id: str) -> Path:
     """Path to a venture's ``_agents.json`` (may not exist)."""
-    return project_root(project_id) / MANIFEST_NAME
+    return system_file(project_root(project_id), MANIFEST_NAME)
 
 
 def read_manifest(project_id: str) -> dict | None:
@@ -261,6 +262,8 @@ def _gather_context(root: Path, context_files: list[str]) -> tuple[str, list[str
 
     for entry in context_files:
         target = (root / entry).resolve()
+        if not target.exists():
+            target = system_file(root, entry).resolve()
         if not str(target).startswith(str(root.resolve())):
             continue  # never escape the venture folder
         if target.is_dir():

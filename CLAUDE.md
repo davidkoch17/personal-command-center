@@ -3,7 +3,7 @@
 Local Streamlit dashboard for David. Reads his Obsidian vault from OneDrive; renders tasks, projects, finances, habits, and more.
 
 ## Vault location
-`C:\Users\david\OneDrive\David_Work_OS\`
+`C:\Users\david\OneDrive\1 - Home\`
 
 ## Read these vault files for human context
 - `99_System\Personal_Memory.md`
@@ -19,7 +19,7 @@ Local Streamlit dashboard for David. Reads his Obsidian vault from OneDrive; ren
 
 ## Vault I/O rules (critical)
 - When READING vault files: any approach is fine (Read tool, Python open, pandas, etc.).
-- When WRITING vault files (any file inside `C:\Users\david\OneDrive\David_Work_OS\`):
+- When WRITING vault files (any file inside `C:\Users\david\OneDrive\1 - Home\`):
   - Use Python file I/O ONLY. Do NOT use the Edit or Write tool.
   - Reason: Claude Code's Edit/Write tool has documented bugs with OneDrive sync (silent truncation, corruption). Python file I/O is safe.
   - Before any write, save a `.bak` copy of the target file.
@@ -29,7 +29,7 @@ Local Streamlit dashboard for David. Reads his Obsidian vault from OneDrive; ren
 
 ### 1. Single Source of Truth
 - Alle Personal-Admin-To-dos liegen in EINER Datei: `TODOS_FILE` aus `core/config.py`
-  (= `OneDrive\David_Work_OS\1 - Projects\5 - Personal Admin\5 - Routines\todos.json`).
+  (= `OneDrive\1 - Home\1 - Projects\5 - Personal Admin\5 - Routines\todos.json`).
 - Dieselbe Datei wird von drei Stellen bearbeitet: Dashboard (Browser, Tab `/todos` + `/today`), Claude Code (hier) und Chat-Claude im claude.ai-Projekt "Personal Admin" (über den OneDrive-Connector).
 - Die Kopie in `4 - Health and Fitness\todos.json` ist veraltet und wird nicht benutzt.
 
@@ -80,7 +80,7 @@ Local Streamlit dashboard for David. Reads his Obsidian vault from OneDrive; ren
 - Nur ein Timer gleichzeitig: Start auf einem anderen Projekt stoppt und speichert den laufenden zuerst.
 
 ### 2. Datei (Single Source of Truth)
-- `TIME_LOG_FILE` aus `core/config.py` = `OneDrive\David_Work_OS\1 - Projects\5 - Personal Admin\5 - Routines\time_log.json` (neben `todos.json`). Das Backend legt sie beim Start an, falls sie fehlt (Default-Settings, leere Sessions).
+- `TIME_LOG_FILE` aus `core/config.py` = `OneDrive\1 - Home\1 - Projects\5 - Personal Admin\5 - Routines\time_log.json` (neben `todos.json`). Das Backend legt sie beim Start an, falls sie fehlt (Default-Settings, leere Sessions).
 - Format (version 1):
 ```json
 { "version": 1, "updated": "YYYY-MM-DD",
@@ -144,6 +144,7 @@ Local Streamlit dashboard for David. Reads his Obsidian vault from OneDrive; ren
 ### 2a. Projektseite (`/projects/<id>`), gleiche Reihenfolge für alle Projekte
 1. Kopf: Name, Intro, Status-Pill, Chips (Phase "N of M · Titel" = erste nicht fertige Roadmap-Phase, Decision, Cash, die nächsten 3 datierten offenen To-dos des Projekts; überfällig rot).
 2. Fokus-Zeile: links "working on now" = Stern-To-dos (`session: true`), rechts "next action" + "open decision".
+2b. Knowledge (nur mit `3 - Knowledge/`, siehe Datenvertrag D): where we stand + what to do next, Karte + latest topics, Detailbox.
 3. Roadmap: `_roadmap.json` → Swimlane-Ansicht; sonst `## 🗺` → Listenansicht; sonst nichts.
 4. Business plan: `bp_summary.json` (legacy `08_Strategie_Konzept/`, sonst erster Treffer bis 3 Ebenen tief, ohne `!old`; `model_file` relativ zur JSON) → KPI-Ansicht; sonst `## 📊` als Markdown; sonst nichts.
 5. "other to-dos" (ohne Stern), 6. "notes and decisions" (`## 📝`), 7. "archive" (zugeklappt, pro Projekt gemerkt): Aktivität, geänderte Dateien, Wo liegt was, Updates.
@@ -161,7 +162,7 @@ Local Streamlit dashboard for David. Reads his Obsidian vault from OneDrive; ren
   "alternative": {"title": "Wind-down (if no-go)", "steps": [ gleiche Form, phase/workstream dürfen null sein ]} }
 ```
 - Neu (alle optional): `workstream.doc` (Link "doc" am Zeilentitel), `step.what` / `step.why` / `step.status_note` (je ein Satz, als Bullets in der Detailkarte), `step.doc` (Vault-Pfad relativ zum Projektordner, optional `#Überschrift`). `gate` = Raute zwischen dieser und der nächsten Phase, Label darunter.
-- Obsidian-Link: `obsidian://open?vault=David_Work_OS&file=<Projektordner>/<doc>`; eine Überschrift wird als `%23<Überschrift>` an den file-Parameter gehängt (`obsidianDocUrl` in `useProjectOverview.ts`).
+- Obsidian-Link: `obsidian://open?vault=1%20-%20Home&file=<Projektordner>/<doc>`; eine Überschrift wird als `%23<Überschrift>` an den file-Parameter gehängt (`obsidianDocUrl` in `useProjectOverview.ts`).
 - Phasenzustand wird nie gespeichert, sondern vom Backend aus den Schritten abgeleitet: `done` (hat Schritte, alle `done`/`skipped`), `current` (erste nicht fertige Phase), `future`. Jede Phase bekommt `done` / `total` / `state`, die Roadmap `current_phase` und `progress` ({phases_done, phases, steps_done, steps}). Unbekannter Schritt-Status zählt als `open`.
 - Anzeige: Phasenlinie (Klick auf einen Punkt filtert die Matrix auf diese Spalte), Matrix Workstreams × Phasen (grün = alles erledigt, blau = teilweise/in Arbeit, grau = nicht begonnen, Strich = keine Schritte), Alternative als gestrichelte Zeile, Detailbereich (Standard: aktuelle Phase, alle Workstreams) mit einer Karte pro Schritt; Chip "to-do" nur, wenn `todo_id` in todos.json existiert (öffnet den To-do-Dialog). Unter 640 px: Phasenlinie senkrecht, Matrix als Liste pro Workstream.
 - Backend: `read_overview()` liefert `roadmap` (geprüftes JSON oder `null`) und `roadmap_error` (Text bei ungültigem JSON); wirft nie. Einträge ohne `id` (Phasen/Workstreams) oder ohne `title` (Schritte) werden ignoriert. Ungültiges JSON → kurze Fehlerzeile im Roadmap-Panel und Fallback auf die `## 🗺`-Liste.
@@ -223,6 +224,45 @@ Local Streamlit dashboard for David. Reads his Obsidian vault from OneDrive; ren
 ### 3. Write rules
 - The dashboard only inserts one entry on top: re-read → insert → `_handover.md.bak` → atomic replace, line endings kept. Never rewrite or reorder existing entries.
 - Claude edits these files only with Python I/O (see Vault I/O rules), `.bak-YYYYMMDD` first. No IBANs, ID or account numbers; no emojis in new text (the section emojis in `_overview.md` headings stay – the parser needs them).
+
+## Knowledge base (`3 - Knowledge`) — Datenvertrag D
+
+### 1. Wo und wofür
+- `<Projektordner>/3 - Knowledge/` sammelt das Wissen eines Projekts (heute `2 - Equity Research` und `7 - Learning`). Nur Projekte mit diesem Ordner bekommen auf `/projects/<Nr>` die Knowledge-Sektion (direkt nach der Fokus-Zeile, vor der Roadmap).
+- **Chat-Claude schreibt, das Dashboard liest nur.** Keine Edit-Knöpfe, keine Schreib-API.
+- Code: `modules/knowledge/store.py` (Parser, Cache nach mtime), API in `backend/api/projects.py`, Frontend `frontend/src/components/knowledge/`, Hook `useProjectKnowledge` (Query-Key `["knowledge", id]`), Pop-out `frontend/src/pages/workspaces/knowledge-map.tsx`. Tests: `python -m pytest tests/test_knowledge.py` (Fixtures `tests/fixtures/knowledge/`, nie der echte Vault).
+
+### 2. Format
+```
+3 - Knowledge/
+  _where_we_stand.md          # "# Where we stand" (Absätze, [[Links]]) + "# What to do next"
+  _changelog.md               # "- YYYY-MM-DD: Text", neueste oben
+  Topics/<Titel>.md           # ein Thema / Unterthema
+  Hypotheses/<ID> <Titel>.md  # nur Equity Research (vorerst)
+  Visuals/*.png               # Key Charts
+```
+- Topic-Frontmatter: `type: topic`, `area` (`equity-research` | `learning`), `title` (= Dateiname, vault-weit eindeutig), `parent` (optional `[[Hub]]`; fehlt = Hub), `takeaway`, `pinned`, `status` (`active` | `archived`), `updated`, `related[]`, `tickers[]`, `key_visual` (relativ zu `3 - Knowledge/`), `sources[] {path (relativ zu 1 - Home), label}`. Body: `## Key points`, optional `## Details`, `## Open questions`, `## My view`.
+- Hypothesis-Frontmatter: `type: hypothesis`, `id` (z. B. `ER-H1`), `title`, `status` (`proposed` | `open` | `supported` | `weakened` | `rejected`), `origin` (`claude-proposed` | `david`), `updated`, `links[]`, `tickers[]`, `sources[]`. Body: `## Statement`, `## Evidence for`, `## Evidence against`, `## What would confirm or refute it`, `## My view`.
+- "What to do next"-Zeile: `- [<Tag>] <Text> · [[<Topic>]]` (Topic-Teil optional). Tags: Research, Portfolio, Understand, Watch, Decide, Learn, Read, Listen. **Keine To-dos** — echte To-dos bleiben in `todos.json`.
+- `My view`, die mit `_Not written yet` beginnt, gilt als leer.
+- `[[Links]]` lösen per Titel/Dateiname über alle `3 - Knowledge`-Ordner auf (Learning ↔ Equity Research = Cross-Link, Klick wechselt das Projekt). Nicht auflösbare Links und kaputte Notizen erscheinen als Warnzeile, nie als Fehler.
+- `status: archived` (z. B. "Old hypotheses from May 2026") = Lesestoff: kleiner grauer Knoten, eingeklappt unter "archive", nie "new", nie Standardauswahl. Nie als Hypothese behandeln.
+- "new" = `updated` gleich dem neuesten Changelog-Datum. Ticker werden gegen `Watchlist.md` (`parse_watchlist_md`) geprüft; es gibt keine zweite Watchlist. Learning zeigt statt Watchlist-Links "reading now" aus `1 - Reading/Reading_List.md` (`## Reading now`, offene `- [ ] **Titel** — Autor`).
+- Der alte `Hypothesis_Tracker.md` (Portfolio Management, Agent, H1–H5) ist ein anderes System: nicht lesen, nicht mergen, nicht ändern.
+
+### 3. API und Anzeige
+- `GET /api/projects/{id}/knowledge` → `{exists, area, last_update, changed_titles, where_we_stand, topics, hypotheses, graph {nodes, edges}, latest, archive, default_topic, watchlist_links | reading_now, warnings}`; `{exists: false}` ohne Ordner.
+- `GET /api/projects/{id}/knowledge/visual?path=Visuals/x.png` → Bild (nur innerhalb `3 - Knowledge/`, kein `..`, keine absoluten Pfade, nur Bildendungen, sonst 400).
+- Quellen öffnen über `POST /api/system/open` mit dem vault-relativen Pfad.
+- Ausgewähltes Thema steht in der URL (`?topic=<Titel>`); Standard: erster gepinnter Hub, sonst das neueste Thema.
+- Karte: React Flow (`@xyflow/react` 12) für Darstellung/Zoom/Pan + `d3-force`, einmal pro Datenstand bis zur Ruhe gerechnet (keine Bewegung beim Lesen). Auf der Seite nur Watchlist-Ticker als Pillen; im Pop-out alle (Filter).
+- Pop-out: `/workspace/knowledge/<Nr>?topic=` (ohne AppShell), "Open map in new window" öffnet ihn mit 3440×1440 bzw. fokussiert ihn. Karte ~75 %, Detail rechts ~25 %, Suche (Enter wählt und zentriert), Filter, Fit to screen.
+
+### 4. Pflege ("update knowledge" — Knowledge-Push durch Chat-Claude)
+- Aktualisiert wird nur in bewussten Knowledge-Pushes: nach einer Research- oder Lese-Session sagt David "update knowledge" (oder Claude schlägt es vor). Dann: (1) neue Quelldatei in den Projektordner speichern, (2) Topic- und Hypothesis-Notizen anlegen/aktualisieren, (3) `_where_we_stand.md` neu schreiben, (4) eine Zeile oben in `_changelog.md` ergänzen. Zwischen Pushes ändert sich nichts.
+- Vor jeder Änderung die aktuelle Fassung in einen `!old`-Unterordner desselben Ordners kopieren (Davids Vault-Regel). Nur Python-I/O (Vault I/O rules).
+- "My view" enthält nur, was David selbst gesagt hat. Von Claude vorgeschlagene Hypothesen tragen `origin: claude-proposed` und `status: proposed`, bis David sie bestätigt.
+- Keine Duplikate: Quellen werden verlinkt, nicht in Notizen kopiert; To-dos bleiben in `todos.json`; Ticker kommen aus den Notizen und werden gegen `Watchlist.md` geprüft.
 
 ## Global rule from David
 When a task genuinely needs original creative thinking (David's voice, his principles, his strategy), STOP and tell David to think in Miro or OneNote first, then come back. Do not produce the creative output for him.

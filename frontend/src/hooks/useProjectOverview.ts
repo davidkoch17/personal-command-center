@@ -431,7 +431,7 @@ export function useSetProjectStatus() {
  */
 export function obsidianUrl(vaultPath: string, heading?: string | null): string {
   const file = encodeURIComponent(vaultPath) + (heading ? `%23${encodeURIComponent(heading)}` : "")
-  return `obsidian://open?vault=David_Work_OS&file=${file}`
+  return `obsidian://open?vault=${encodeURIComponent('1 - Home')}&file=${file}`
 }
 
 /** `obsidianUrl` for a doc relative to a project folder, e.g. `09_Roadmap/04_Vehicle.md#Choose a car`. */

@@ -8,23 +8,28 @@ import { TodoCard } from "@/components/todos/todo-card"
 import { TodoDialog } from "@/components/todos/todo-dialog"
 import { QuickAdd } from "@/components/todos/quick-add"
 import { useTodos, type Todo } from "@/hooks/useTodos"
-import { isLater, todayIso } from "@/components/todos/todo-meta"
+import { splitOpen } from "@/components/todos/todo-meta"
 
-/** Open to-dos of one project folder, split into starred (session) and the rest. */
+/**
+ * Open to-dos of one project folder, split with the to-do list's own rule
+ * (`splitOpen`): only actionable tasks can be "starred" (working on now);
+ * waiting and later tasks — starred or not — go to the "Waiting" / "Later"
+ * sub-sections that `TodoGroupView` renders under the project's block.
+ */
 export function useProjectTodoSplit(folder: string) {
   const query = useTodos()
   const split = useMemo(() => {
-    const today = todayIso()
     const all = (query.data?.tasks ?? []).filter((t) => t.project === folder && t.status !== "done")
-    // "Later" tasks never count as open or starred; they go to the Later block below.
-    const later = all.filter((t) => isLater(t, today))
-    const mine = all.filter((t) => !isLater(t, today))
-    const starred = mine.filter((t) => t.session).sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    const { active, waiting, later } = splitOpen(all)
+    const starred = active.filter((t) => t.session).sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
     return {
-      mine,
+      // Not-done, not-later (incl. waiting): used for the header's dated chips.
+      mine: [...active, ...waiting],
+      active,
+      waiting,
       later,
       starred,
-      others: [...mine.filter((t) => !t.session), ...later],
+      others: [...active.filter((t) => !t.session), ...waiting, ...later],
     }
   }, [query.data, folder])
   return { ...query, ...split }
@@ -90,14 +95,14 @@ export function StarredTodos({ folder }: { folder: string }) {
  * same `TodoGroupView` block as the to-dos page grouped "by project".
  */
 export function ProjectTodos({ folder }: { folder: string }) {
-  const { data, isLoading, mine, starred, others, later } = useProjectTodoSplit(folder)
+  const { data, isLoading, active, starred, others, waiting, later } = useProjectTodoSplit(folder)
   const { setEditing, dialog } = useEditDialog()
   return (
     <div className="space-y-3">
       <Panel
         title="other to-dos"
         statusDotColor={others.length ? "accent" : "muted"}
-        meta={`${mine.length} open · ${starred.length} starred${later.length ? ` · ${later.length} later` : ""}`}
+        meta={`${active.length} open · ${starred.length} starred${waiting.length ? ` · ${waiting.length} waiting` : ""}${later.length ? ` · ${later.length} later` : ""}`}
       >
         <QuickAdd defaults={{ project: folder }} placeholder="add a to-do for this project and press enter" />
       </Panel>

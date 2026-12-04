@@ -4,6 +4,7 @@ from pathlib import Path
 from datetime import datetime
 import shutil
 from core.config import PROJECTS_PATH, VAULT_PATH
+from modules.projects.sysfiles import SYSTEM_DIR_NAME, system_file
 
 
 PRIORITY_EXTENSIONS = [".docx", ".pptx", ".xlsx", ".md", ".pdf"]
@@ -88,7 +89,7 @@ def key_files(project_id: str, limit: int = 5) -> list[Path]:
 def append_project_log(project_id: str, note: str) -> Path:
     """Append a timestamped note to the project's Project_Log.md."""
     root = project_root(project_id)
-    log = root / "Project_Log.md"
+    log = system_file(root, "Project_Log.md")
     if log.exists():
         backup = log.with_suffix(".md.bak")
         shutil.copy2(log, backup)
@@ -255,7 +256,7 @@ def toggle_next_step(project_id: str, line_index: int) -> bool | None:
     rules). Returns the new checked state, or None if the line isn't a bullet.
     """
     root = project_root(project_id)
-    readme = root / "README.md"
+    readme = system_file(root, "README.md")
     if not readme.exists():
         return None
     text = readme.read_text(encoding="utf-8")
@@ -284,7 +285,7 @@ def add_next_step(project_id: str, text: str) -> None:
     if not text:
         return
     root = project_root(project_id)
-    readme = root / "README.md"
+    readme = system_file(root, "README.md")
     existing = readme.read_text(encoding="utf-8") if readme.exists() else f"# {root.name}\n"
     lines = existing.split("\n")
     bounds = _section_bounds(lines, "Next Steps")
@@ -325,7 +326,8 @@ def create_project(name: str, flow: str, seed: str = "") -> Path:
         nn += 1
     folder = PROJECTS_PATH / f"{nn} - {safe}"
     folder.mkdir(parents=True, exist_ok=False)
-    readme = folder / "README.md"
+    (folder / SYSTEM_DIR_NAME).mkdir(exist_ok=True)
+    readme = folder / SYSTEM_DIR_NAME / "README.md"
     seed_block = f"\n{seed.strip()}\n" if seed.strip() else "\n"
     readme.write_text(
         f"# {name}\n\n"

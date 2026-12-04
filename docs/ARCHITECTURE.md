@@ -36,7 +36,7 @@ A **single-user, local-first personal dashboard** for David (finance professiona
  Browser ─────────► │                                                                        │
                     │  modules/* ──► core/config.py (all paths) ──► core/vault.py (.bak I/O)  │
                     │      │                                                                  │
-                    │      ├─► OneDrive vault  C:\Users\david\OneDrive\David_Work_OS\         │
+                    │      ├─► OneDrive vault  C:\Users\david\OneDrive\1 - Home\         │
                     │      │     Markdown notes · Finance_Tracker.xlsx · todos.json · outputs │
                     │      ├─► repo data/   ledgers (jsonl/json/csv) · captures.db · caches   │
                     │      ├─► repo config/ *.yaml (buckets, peers, tax, targets, skills)     │
@@ -83,7 +83,7 @@ A **single-user, local-first personal dashboard** for David (finance professiona
 
 ## 5. Layer 1 — Data and sources of truth
 
-### 5.1 OneDrive vault (`C:\Users\david\OneDrive\David_Work_OS\`)
+### 5.1 OneDrive vault (`C:\Users\david\OneDrive\1 - Home\`)
 
 Folder layout after the Oct-2026 restructure: `0 - Inbox`, `1 - Projects` (numbered sub-projects), `9 - Archive`, `99 - System`. Key files the app touches:
 

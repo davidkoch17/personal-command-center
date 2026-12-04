@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from core.config import SYSTEM_PATH
 from modules.agents.claude_cli import run_claude, run_claude_with_files
+from modules.projects.sysfiles import system_file
 from modules.projects.workspace import key_files, project_root
 
 
@@ -39,7 +40,7 @@ def ask(project_id: str, question: str) -> str:
     """Ask a question with the project's key files loaded."""
     root = project_root(project_id)
     files = key_files(project_id, limit=5)
-    readme = root / "README.md"
+    readme = system_file(root, "README.md")
     if readme.exists() and readme not in files:
         files = [readme] + files
     prompt = f"""You are Claude assisting David with project {root.name}.

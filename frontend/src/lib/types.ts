@@ -285,3 +285,147 @@ export interface SearchResponse {
   query: string
   results: SearchResult[]
 }
+
+// --- Knowledge base (3 - Knowledge/, Datenvertrag D) --------------------------
+/** A resolved [[link]] to a topic or hypothesis, possibly in another project. */
+export interface KnowledgeRef {
+  title: string
+  kind: "topic" | "hypothesis"
+  project_id: string
+  id: string | null
+  archived: boolean
+}
+
+export interface KnowledgeSource {
+  path: string // vault-relative
+  label: string
+  name: string
+  exists: boolean
+}
+
+interface KnowledgeNoteBase {
+  title: string
+  file: string
+  vault_path: string | null
+  project_id: string
+  area: string
+  status: string | null
+  updated: string | null
+  tickers: string[]
+  sources: KnowledgeSource[]
+  intro: string | null
+  my_view_md: string
+  my_view_empty: boolean
+  new: boolean
+}
+
+export interface KnowledgeTopic extends KnowledgeNoteBase {
+  kind: "topic"
+  parent: string | null
+  parent_ref: KnowledgeRef | null
+  role: "hub" | "sub"
+  takeaway: string | null
+  pinned: boolean
+  archived: boolean
+  related: string[]
+  related_refs: KnowledgeRef[]
+  children: KnowledgeRef[]
+  hypothesis_refs: KnowledgeRef[]
+  key_visual: string | null
+  key_visual_exists: boolean
+  key_points: string[]
+  details_md: string
+  open_questions: string[]
+  open_questions_md: string
+}
+
+export interface KnowledgeHypothesis extends KnowledgeNoteBase {
+  kind: "hypothesis"
+  id: string
+  status: "proposed" | "open" | "supported" | "weakened" | "rejected"
+  origin: string | null
+  proposed: boolean
+  links: string[]
+  link_refs: KnowledgeRef[]
+  statement_md: string
+  evidence_for: string[]
+  evidence_against: string[]
+  confirm_refute_md: string
+}
+
+export type KnowledgeNote = KnowledgeTopic | KnowledgeHypothesis
+
+export interface KnowledgeNextStep {
+  tag: string
+  text: string
+  topic: string | null
+  topic_ref: KnowledgeRef | null
+}
+
+export type KnowledgeNodeKind = "root" | "topic" | "hypothesis" | "ticker" | "external"
+
+export interface KnowledgeGraphNode {
+  id: string
+  kind: KnowledgeNodeKind
+  label: string
+  title?: string
+  role?: "hub" | "sub" | "archived"
+  area?: string
+  new?: boolean
+  pinned?: boolean
+  hyp_id?: string | null
+  status?: string
+  proposed?: boolean
+  ticker?: string
+  on_watchlist?: boolean
+  project_id?: string
+  ref_kind?: "topic" | "hypothesis"
+}
+
+export type KnowledgeEdgeKind = "tree" | "related" | "cross" | "archive" | "hypothesis" | "ticker"
+
+export interface KnowledgeGraphEdge {
+  id: string
+  source: string
+  target: string
+  kind: KnowledgeEdgeKind
+}
+
+export interface KnowledgeLatest extends KnowledgeRef {
+  updated: string | null
+  new: boolean
+  key_points: string[]
+}
+
+export interface KnowledgeWatchlistLink {
+  ticker: string
+  on_watchlist: boolean
+  topics: string[]
+  hypotheses: { id: string; title: string }[]
+}
+
+export interface KnowledgeReadingNow {
+  title: string
+  author: string | null
+  topics: string[]
+}
+
+export interface ProjectKnowledge {
+  exists: boolean
+  project_id: string
+  name: string
+  area: string
+  last_update: string | null
+  changed_titles: string[]
+  changelog: { date: string; text: string }[]
+  where_we_stand: { updated: string | null; paragraphs_md: string[]; next: KnowledgeNextStep[] }
+  topics: KnowledgeTopic[]
+  hypotheses: KnowledgeHypothesis[]
+  latest: KnowledgeLatest[]
+  archive: KnowledgeRef[]
+  default_topic: string | null
+  graph: { nodes: KnowledgeGraphNode[]; edges: KnowledgeGraphEdge[] }
+  watchlist_links?: KnowledgeWatchlistLink[]
+  reading_now?: KnowledgeReadingNow[]
+  warnings: string[]
+}

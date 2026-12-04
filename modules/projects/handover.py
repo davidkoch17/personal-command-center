@@ -45,7 +45,7 @@ class HandoverError(Exception):
 
 def handover_path(project_id: str) -> Path:
     """Path of the project's ``_handover.md`` (may not exist)."""
-    return overview.project_dir(project_id) / HANDOVER_NAME
+    return overview.system_file(overview.project_dir(project_id), HANDOVER_NAME)
 
 
 def _parse_heading(heading: str) -> dict[str, Any]:
@@ -169,7 +169,7 @@ def add_entry(
     heading = f"## {ref.isoformat()} – {_clean_name(sender, 'from')} → {_clean_name(to or own, 'to')}"
     if topic and topic.strip():
         heading += f" ({_clean_name(topic, 'topic')})"
-    path = folder / HANDOVER_NAME
+    path = overview.system_file(folder, HANDOVER_NAME)
 
     with _WRITE_LOCK:
         if path.exists():

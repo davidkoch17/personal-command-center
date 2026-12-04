@@ -11,7 +11,7 @@ def get_logger(name: str) -> logging.Logger:
     """Return a module logger (centralized so handlers can be tuned here later)."""
     return logging.getLogger(name)
 
-VAULT_PATH = Path(r"C:\Users\david\OneDrive\David_Work_OS")
+VAULT_PATH = Path(r"C:\Users\david\OneDrive\1 - Home")
 SYSTEM_PATH = VAULT_PATH / "99 - System"
 PROJECTS_PATH = VAULT_PATH / "1 - Projects"
 INBOX_PATH = VAULT_PATH / "0 - Inbox"
