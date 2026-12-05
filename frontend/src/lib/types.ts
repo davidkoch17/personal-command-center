@@ -296,11 +296,27 @@ export interface KnowledgeRef {
   archived: boolean
 }
 
+/** A `sources` / `models` / `reading` entry: a vault file (`path`) or a web page (`url`). */
 export interface KnowledgeSource {
-  path: string // vault-relative
+  path: string | null // vault-relative
+  url: string | null
   label: string
-  name: string
+  name: string // file name, or the host for a url
+  folder: string | null // parent folder of a vault file
   exists: boolean
+  kind: string // file extension ("pdf", "xlsx", "md", …) or "web"
+}
+
+export interface KnowledgeReadingItem extends KnowledgeSource {
+  minutes: number | null
+  why: string | null
+}
+
+/** One `## ` section of a v2 deep note, in file order. */
+export interface KnowledgeSection {
+  title: string
+  slug: string
+  md: string
 }
 
 interface KnowledgeNoteBase {
@@ -317,6 +333,12 @@ interface KnowledgeNoteBase {
   my_view_md: string
   my_view_empty: boolean
   new: boolean
+  /** "deep" = v2 note rendered from `sections`; "v1" = the original layout. */
+  format: "deep" | "v1"
+  sections: KnowledgeSection[]
+  read_minutes: number | null
+  models: KnowledgeSource[]
+  reading: KnowledgeReadingItem[]
 }
 
 export interface KnowledgeTopic extends KnowledgeNoteBase {
@@ -351,6 +373,8 @@ export interface KnowledgeHypothesis extends KnowledgeNoteBase {
   evidence_for: string[]
   evidence_against: string[]
   confirm_refute_md: string
+  probability: string | null
+  kill_criteria: string[]
 }
 
 export type KnowledgeNote = KnowledgeTopic | KnowledgeHypothesis
@@ -373,6 +397,8 @@ export interface KnowledgeGraphNode {
   area?: string
   new?: boolean
   pinned?: boolean
+  deep?: boolean
+  takeaway?: string | null
   hyp_id?: string | null
   status?: string
   proposed?: boolean
@@ -428,4 +454,46 @@ export interface ProjectKnowledge {
   watchlist_links?: KnowledgeWatchlistLink[]
   reading_now?: KnowledgeReadingNow[]
   warnings: string[]
+}
+
+/** `Data/<name>.chart.json` (Datenvertrag D v2). */
+export interface KnowledgeChartSpec {
+  title?: string
+  subtitle?: string
+  type?: "bar" | "line" | "stacked-bar" | "area"
+  x: string[]
+  series: { name: string; values: (number | null)[] }[]
+  unit?: string
+  highlight_x?: string[]
+  y_min?: number
+  source?: string
+  note?: string
+}
+
+/** `Data/<name>.scenario.json` (Datenvertrag D v2). */
+export interface KnowledgeScenarioSpec {
+  title?: string
+  model?: string
+  run_date?: string
+  default?: string
+  scenarios: {
+    id: string
+    label: string
+    assumptions?: [string, string][]
+    chart?: string | null
+    outputs?: [string, string][]
+  }[]
+  grid?: KnowledgeHeatGridSpec
+}
+
+export interface KnowledgeHeatGridSpec {
+  title?: string
+  row_label?: string
+  rows: string[]
+  col_label?: string
+  cols: string[]
+  values: (number | null)[][]
+  unit?: string
+  better?: "higher" | "lower"
+  highlight?: [number, number]
 }

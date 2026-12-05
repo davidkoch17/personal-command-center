@@ -1,0 +1,6 @@
+{"title": "Pilot scenario", "model": "1 - Projects/2 - Equity Research/4 - Models/Pilot.xlsx", "run_date": "2026-12-05", "default": "base",
+ "scenarios": [
+  {"id": "base", "label": "Base", "assumptions": [["A", "1"]], "chart": "Data/pilot.chart.json", "outputs": [["B", "2"]]},
+  {"id": "bad", "label": "Bad", "assumptions": [], "chart": "Data/gone.chart.json", "outputs": []}
+ ],
+ "grid": {"title": "G", "row_label": "r", "rows": ["1"], "col_label": "c", "cols": ["a", "b"], "values": [[1, 2]], "unit": "GW", "better": "lower", "highlight": [0, 0]}}

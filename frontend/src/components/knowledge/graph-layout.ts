@@ -56,6 +56,7 @@ export function nodeBox(n: KnowledgeGraphNode, scale: number): NodeBox {
         h = 28
       }
   }
+  if (n.deep && n.kind === "topic") w += 14 // room for the "deep note" dot
   return { w: w * scale, h: h * scale, anchorX: anchorX === null ? null : anchorX * scale }
 }
 

@@ -11,6 +11,7 @@ no longer shown on the Projects page): ``GET /legacy`` (Project_Index cards),
 from __future__ import annotations
 
 import re
+from typing import Any
 from datetime import date, datetime
 from pathlib import Path
 from modules.projects.sysfiles import system_file
@@ -377,6 +378,20 @@ def project_knowledge_visual(project_id: str, path: str) -> FileResponse:
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     return FileResponse(target, headers={"Cache-Control": "max-age=300"})
+
+
+@router.get("/{project_id}/knowledge/data")
+def project_knowledge_data(project_id: str, path: str) -> Any:
+    """A chart / scenario spec from ``3 - Knowledge/`` (relative path, ``.json`` only),
+    parsed. 400 for a bad path, 404 if missing, 422 for invalid JSON."""
+    try:
+        return knowledge_store.read_data(project_id, path)
+    except knowledge_store.VisualPathError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
 
 
 @router.get("/{project_id}/handover")

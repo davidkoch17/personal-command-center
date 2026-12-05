@@ -387,9 +387,17 @@ const KnowledgeNode = memo(function KnowledgeNode({ data }: NodeProps<KNode>) {
         background: hub ? `rgb(var(${v}))` : SOLID(v, 0.4),
         boxShadow: ring,
       }}
+      title={n.takeaway ?? n.title}
     >
       <Handles />
       {n.label}
+      {n.deep && (
+        <span
+          aria-label="deep note"
+          className={cn("inline-block shrink-0 rounded-full", hub ? "bg-white" : "bg-text")}
+          style={{ width: 7 * scale, height: 7 * scale, marginLeft: 6 * scale }}
+        />
+      )}
       {newDot}
     </div>
   )

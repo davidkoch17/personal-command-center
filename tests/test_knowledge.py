@@ -244,3 +244,108 @@ def test_api_visual(client):
     assert r.status_code == 200 and r.headers["content-type"] == "image/png"
     assert client.get("/api/projects/2/knowledge/visual", params={"path": "../../x.png"}).status_code == 400
     assert client.get("/api/projects/2/knowledge/visual", params={"path": "Visuals/none.png"}).status_code == 404
+
+
+# --- v2 deep notes ---------------------------------------------------------------
+DEEP_FIXTURES = Path(__file__).parent / "fixtures" / "knowledge_deep"
+
+
+@pytest.fixture()
+def deep_vault(vault):
+    """The base fixture vault plus a ``format: deep`` topic, chart/scenario specs and a model file."""
+    shutil.copytree(DEEP_FIXTURES, vault, dirs_exist_ok=True)
+    store.clear_cache()
+    return vault
+
+
+def test_deep_topic_sections_in_file_order(deep_vault):
+    t = _topic(_er(deep_vault), "Deep pilot")
+    assert t["format"] == "deep"
+    assert [s["title"] for s in t["sections"]] == [
+        "Short version", "The story", "Does it hold up?", "What-if", "What it comes down to", "My view",
+    ]
+    assert t["sections"][2]["slug"] == "does-it-hold-up"
+    story = t["sections"][1]["md"]
+    assert "```chart\nData/pilot.chart.json\n```" in story
+    assert "## not a heading inside a fence" in story  # fenced lines are not headings
+    assert "| A | ✓ checked |" in t["sections"][2]["md"]
+    assert t["read_minutes"] == 12
+    assert t["my_view_empty"] is True and t["takeaway"] == "A deep note for tests."
+
+
+def test_v1_note_has_no_sections(deep_vault):
+    t = _topic(_er(deep_vault), "Power and grid")
+    assert t["format"] == "v1" and t["sections"] == []
+    assert t["models"] == [] and t["reading"] == [] and t["read_minutes"] is None
+
+
+def test_deep_models_reading_and_url_sources(deep_vault):
+    t = _topic(_er(deep_vault), "Deep pilot")
+    m = t["models"][0]
+    assert m["name"] == "Pilot.xlsx" and m["folder"] == "4 - Models" and m["exists"] is True and m["kind"] == "xlsx"
+    assert len(t["reading"]) == 3  # max 3
+    r0, r1 = t["reading"][:2]
+    assert r0["url"] == "https://example.org/report" and r0["kind"] == "web" and r0["exists"] is True
+    assert r0["minutes"] == 20 and r0["why"] == "The evidence" and r0["path"] is None
+    assert r1["kind"] == "pdf" and r1["minutes"] == 5 and r1["exists"] is True
+    web = t["sources"][1]
+    assert web == {
+        "path": None, "url": "https://www.example.com/a/b", "label": "Web source", "name": "example.com",
+        "folder": None, "exists": True, "kind": "web",
+    }
+
+
+def test_deep_missing_chart_references_are_warnings(deep_vault):
+    warnings = _er(deep_vault)["warnings"]
+    assert any("Deep pilot.md: chart Data/missing.chart.json: file not found" in w for w in warnings)
+    assert any("chart Data/gone.chart.json: file not found" in w for w in warnings)  # inside the scenario
+    assert not any("pilot.chart.json" in w for w in warnings)
+
+
+def test_block_refs():
+    md = "x\n```chart\nData/a.chart.json\n```\n```scenario path=\"Data/b.scenario.json\"\n```\n```python\nx\n```"
+    assert store.block_refs(md) == [("chart", "Data/a.chart.json"), ("scenario", "Data/b.scenario.json")]
+
+
+def test_deep_hypothesis_probability_and_kill_criteria(deep_vault):
+    f = deep_vault / "1 - Projects" / "2 - Equity Research" / "3 - Knowledge" / "Hypotheses" / "ER-H9 Deep.md"
+    f.write_text(
+        "---\ntype: hypothesis\nformat: deep\nid: ER-H9\ntitle: Deep hyp\nstatus: proposed\n"
+        "origin: claude-proposed\nprobability: \"~60%\"\nkill_criteria: [\"A fails\", \"B fails\"]\n---\n"
+        "# Deep hyp\n\n## Short version\nS\n\n## Statement\nX\n",
+        encoding="utf-8",
+    )
+    h = next(h for h in _er(deep_vault)["hypotheses"] if h["id"] == "ER-H9")
+    assert h["format"] == "deep" and [s["title"] for s in h["sections"]] == ["Short version", "Statement"]
+    assert h["probability"] == "~60%" and h["kill_criteria"] == ["A fails", "B fails"]
+    assert h["proposed"] is True and h["statement_md"] == "X"
+
+
+def test_data_path_and_read(deep_vault):
+    spec = store.read_data("2", "Data/pilot.scenario.json")
+    assert spec["default"] == "base" and spec["grid"]["values"] == [[1, 2]]
+
+
+@pytest.mark.parametrize(
+    "bad",
+    ["../../_overview.md", "Data/../../x.json", "/etc/x.json", "C:/Windows/x.json", r"..\x.json",
+     "Data/../Topics/Deep pilot.md", "Topics/Deep pilot.md", ""],
+)
+def test_data_path_traversal_rejected(deep_vault, bad):
+    with pytest.raises(store.VisualPathError):
+        store.data_path("2", bad)
+
+
+def test_api_data(deep_vault):
+    from backend.api import projects
+
+    app = FastAPI()
+    app.include_router(projects.router, prefix="/api/projects")
+    c = TestClient(app)
+    r = c.get("/api/projects/2/knowledge/data", params={"path": "Data/pilot.chart.json"})
+    assert r.status_code == 200 and r.json()["title"] == "Pilot chart"
+    assert c.get("/api/projects/2/knowledge/data", params={"path": "../../../x.json"}).status_code == 400
+    assert c.get("/api/projects/2/knowledge/data", params={"path": "Data/none.json"}).status_code == 404
+    bad = deep_vault / "1 - Projects" / "2 - Equity Research" / "3 - Knowledge" / "Data" / "broken.json"
+    bad.write_text("{nope", encoding="utf-8")
+    assert c.get("/api/projects/2/knowledge/data", params={"path": "Data/broken.json"}).status_code == 422

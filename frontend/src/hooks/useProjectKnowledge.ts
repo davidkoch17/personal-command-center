@@ -82,3 +82,21 @@ export function openKnowledgeWindow(projectId: string, topic?: string | null) {
     w.focus()
   }
 }
+
+/**
+ * A chart / scenario spec from `3 - Knowledge/Data/` (Datenvertrag D v2),
+ * parsed by the backend. Precomputed by Claude from the Excel model; the
+ * dashboard never calculates.
+ */
+export function useKnowledgeData<T>(projectId: string, path: string | null | undefined) {
+  return useQuery({
+    queryKey: ["knowledge-data", projectId, path],
+    queryFn: () =>
+      api.get<T>(
+        `/api/projects/${encodeURIComponent(projectId)}/knowledge/data?path=${encodeURIComponent(path ?? "")}`,
+      ),
+    enabled: !!path,
+    staleTime: 3 * 60_000,
+    retry: false,
+  })
+}

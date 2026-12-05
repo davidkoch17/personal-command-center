@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, useParams } from "react-router-dom"
-import { Maximize2, Search } from "lucide-react"
+import { BookOpen, Maximize2, Search } from "lucide-react"
 import { KnowledgeProvider, useKnowledge } from "@/components/knowledge/knowledge-context"
 import { ALL_KINDS, KnowledgeGraph, type GraphFilter } from "@/components/knowledge/knowledge-graph"
 import { useSelectNode, Warnings } from "@/components/knowledge/knowledge-section"
@@ -11,7 +11,8 @@ import { cn } from "@/lib/utils"
 /**
  * Standalone knowledge map (`/workspace/knowledge/:id?topic=`), opened as its own
  * window from the project page and laid out for an ultrawide screen: toolbar,
- * map ~75 % width, detail panel ~25 % on the right (scrolls on its own).
+ * map ~75 % width, detail panel ~25 % on the right (scrolls on its own). A v2
+ * deep note gets map 54 % / panel 46 %; "Reading mode" widens the panel to 80 %.
  */
 export function KnowledgeMap() {
   const { id } = useParams<{ id: string }>()
@@ -50,23 +51,47 @@ const FILTER_LABELS: [keyof GraphFilter, string][] = [
 const MIN_PANEL = 320
 const MIN_MAP = 400
 const PANEL_KEY = "knowledge-popout-panel-w"
+const READING_KEY = "knowledge-popout-reading-mode"
+
+function readFlag(key: string): boolean {
+  try {
+    return localStorage.getItem(key) === "1"
+  } catch {
+    return false
+  }
+}
+
+function writeFlag(key: string, on: boolean) {
+  try {
+    if (on) localStorage.setItem(key, "1")
+    else localStorage.removeItem(key)
+  } catch {
+    /* not remembered */
+  }
+}
 
 /**
  * Width of the right-hand detail panel, set by dragging the gap between map and
  * panel (null = default 25 %). Remembered in localStorage; double-click resets.
  */
-function useResizablePanel() {
+function useResizablePanel(deep: boolean) {
   const rowRef = useRef<HTMLDivElement>(null)
   const [dragging, setDragging] = useState(false)
-  const [panelW, setPanelW] = useState<number | null>(() => {
-    const v = Number(localStorage.getItem(PANEL_KEY))
+  // deep notes and v1 notes remember their own width (default 46 % vs 25 %)
+  const key = deep ? `${PANEL_KEY}-deep` : PANEL_KEY
+  const load = (k: string) => {
+    const v = Number(localStorage.getItem(k))
     return Number.isFinite(v) && v >= MIN_PANEL ? v : null
-  })
+  }
+  const [state, setState] = useState<{ key: string; w: number | null }>(() => ({ key, w: load(key) }))
+  const panelW = state.key === key ? state.w : load(key)
+  const setPanelW = (w: number | null) => setState({ key, w })
 
   useEffect(() => {
-    if (panelW === null) localStorage.removeItem(PANEL_KEY)
-    else localStorage.setItem(PANEL_KEY, String(Math.round(panelW)))
-  }, [panelW])
+    if (state.key !== key) return
+    if (state.w === null) localStorage.removeItem(key)
+    else localStorage.setItem(key, String(Math.round(state.w)))
+  }, [state, key])
 
   function startDrag(e: React.PointerEvent) {
     const row = rowRef.current
@@ -103,7 +128,31 @@ function MapWindow() {
   const [fit, setFit] = useState(0)
   const [focus, setFocus] = useState<{ id: string | null; n: number }>({ id: null, n: 0 })
   const learning = data.area === "learning"
-  const { rowRef, panelW, setPanelW, startDrag, dragging } = useResizablePanel()
+  const deep = note?.format === "deep"
+  const { rowRef, panelW, setPanelW, startDrag, dragging } = useResizablePanel(deep)
+  const [reading, setReading] = useState(() => readFlag(READING_KEY))
+  const panelRef = useRef<HTMLElement>(null)
+  // a newly selected note starts at its top
+  useEffect(() => {
+    panelRef.current?.scrollTo({ top: 0 })
+  }, [note?.title])
+  const toggleReading = (on?: boolean) =>
+    setReading((r) => {
+      const next = on ?? !r
+      writeFlag(READING_KEY, next)
+      return next
+    })
+
+  useEffect(() => {
+    if (!reading) return
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null
+      if (e.key === "Escape" && !e.defaultPrevented && !(t && /^(INPUT|TEXTAREA)$/.test(t.tagName))) toggleReading(false)
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reading])
 
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -175,6 +224,21 @@ function MapWindow() {
             <Maximize2 className="h-3.5 w-3.5" />
             Fit to screen
           </button>
+          <button
+            type="button"
+            aria-pressed={reading}
+            onClick={() => toggleReading()}
+            title={reading ? "back to the map (Esc)" : "widen the panel for reading"}
+            className={cn(
+              "flex h-8 items-center gap-1.5 rounded-sm border px-2.5 text-xs font-medium",
+              reading
+                ? "border-accent bg-accent text-bg-panel"
+                : "border-accent/50 bg-bg-panel text-accent hover:bg-accent/10",
+            )}
+          >
+            <BookOpen className="h-3.5 w-3.5" />
+            Reading mode
+          </button>
         </div>
       </header>
 
@@ -200,7 +264,10 @@ function MapWindow() {
           aria-orientation="vertical"
           aria-label="drag to resize the detail panel"
           title="drag to resize · double-click to reset"
-          onPointerDown={startDrag}
+          onPointerDown={(e) => {
+            if (reading) toggleReading(false)
+            startDrag(e)
+          }}
           onDoubleClick={() => setPanelW(null)}
           className={cn(
             "group flex w-4 shrink-0 cursor-col-resize touch-none items-center justify-center",
@@ -215,11 +282,15 @@ function MapWindow() {
           />
         </div>
         <aside
-          className="shrink-0 overflow-y-auto rounded-md border border-border bg-bg-panel p-4"
-          style={{ width: panelW ?? "25%", minWidth: MIN_PANEL }}
+          ref={panelRef}
+          className="shrink-0 overflow-y-auto rounded-md border border-border bg-bg-panel px-4 pb-4"
+          style={{ width: reading ? "80%" : panelW ?? (deep ? "46%" : "25%"), minWidth: MIN_PANEL }}
         >
-          <Warnings warnings={data.warnings} />
-          <TopicDetail compact />
+          {/* no top padding on the scroller, so the sticky section nav sits flush at its top */}
+          <div className={cn("pt-4", reading && "mx-auto max-w-[110ch]")}>
+            <Warnings warnings={data.warnings} />
+            <TopicDetail compact={!reading} />
+          </div>
         </aside>
       </div>
     </div>

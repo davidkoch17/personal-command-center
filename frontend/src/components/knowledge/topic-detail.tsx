@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from "react"
-import { ChevronRight, FileText, File as FileIcon, X } from "lucide-react"
+import { useState, type ReactNode } from "react"
+import { ChevronRight, FileText, File as FileIcon } from "lucide-react"
 import { InlineMd } from "@/components/ui/inline-markdown"
 import { ChatMarkdown } from "@/components/chat/chat-markdown"
 import { openInOs } from "@/lib/open-in-os"
@@ -9,6 +9,8 @@ import type { KnowledgeHypothesis, KnowledgeNote, KnowledgeRef, KnowledgeSource,
 import { cn } from "@/lib/utils"
 import { TopicLink, useKnowledge } from "./knowledge-context"
 import { showNewMarkers } from "./graph-views"
+import { ZoomImage } from "./zoom-image"
+import { DeepHypothesisBody, DeepTopicBody } from "./deep/deep-topic-body"
 
 /**
  * Detail box for the selected topic or hypothesis: takeaway, key points, key
@@ -20,10 +22,39 @@ export function TopicDetail({ compact = false }: { compact?: boolean }) {
   if (!note) {
     return <p className="text-sm text-text-secondary">Select a topic on the map.</p>
   }
+  if (note.format === "deep") {
+    return note.kind === "hypothesis" ? (
+      <DeepHypothesisBody
+        h={note}
+        extras={note.link_refs.length ? <Connected compact={compact} groups={[["linked topics", note.link_refs]]} /> : null}
+      />
+    ) : (
+      <DeepTopicBody t={note} extras={<DeepTopicExtras t={note} compact={compact} />} />
+    )
+  }
   return note.kind === "hypothesis" ? (
     <HypothesisDetail h={note} compact={compact} />
   ) : (
     <TopicBody t={note} compact={compact} />
+  )
+}
+
+/** Sub-topics and connected topics of a deep topic (same blocks as the v1 detail), or null. */
+function DeepTopicExtras({ t, compact }: { t: KnowledgeTopic; compact: boolean }) {
+  const any = t.children.length || t.parent_ref || t.related_refs.length || t.hypothesis_refs.length
+  if (!any) return null
+  return (
+    <>
+      <SubTopics key={t.title} refs={t.children} />
+      <Connected
+        compact={compact}
+        groups={[
+          ["part of", t.parent_ref ? [t.parent_ref] : []],
+          ["related", t.related_refs],
+          ["hypotheses", t.hypothesis_refs],
+        ]}
+      />
+    </>
   )
 }
 
@@ -237,12 +268,30 @@ function Sources({ sources }: { sources: KnowledgeSource[] }) {
       <ul className="space-y-1">
         {sources.map((s) => {
           const Icon = s.name.toLowerCase().endsWith(".md") ? FileText : FileIcon
+          if (s.url) {
+            return (
+              <li key={s.url}>
+                <a
+                  href={s.url}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className="inline-flex max-w-full items-start gap-2 text-left text-sm text-accent hover:underline"
+                >
+                  <FileIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-text-label" />
+                  <span className="min-w-0">
+                    <span>{s.label}</span>
+                    <span className="ml-2 font-code text-[10px] text-text-label no-underline">{s.name}</span>
+                  </span>
+                </a>
+              </li>
+            )
+          }
           return (
             <li key={s.path}>
               <button
                 type="button"
-                onClick={() => void openInOs(s.path)}
-                title={s.path}
+                onClick={() => s.path && void openInOs(s.path)}
+                title={s.path ?? undefined}
                 className={cn(
                   "group inline-flex max-w-full items-start gap-2 text-left text-sm",
                   s.exists ? "text-accent hover:underline" : "text-text-label line-through",
@@ -459,43 +508,5 @@ function MyView({ note }: { note: KnowledgeNote }) {
 }
 
 function KeyVisual({ src, alt }: { src: string; alt: string }) {
-  const [open, setOpen] = useState(false)
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    if (!open) return
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false)
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
-  }, [open])
-  if (failed) return <p className="text-xs text-warning">could not load the key visual</p>
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="block w-full overflow-hidden rounded-sm border border-border bg-white"
-        title="click to enlarge"
-      >
-        <img src={src} alt={alt} className="h-auto w-full" onError={() => setFailed(true)} />
-      </button>
-      {open && (
-        <div
-          role="dialog"
-          aria-label={alt}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-8"
-          onClick={() => setOpen(false)}
-        >
-          <button
-            type="button"
-            className="absolute right-4 top-4 rounded-full bg-bg-panel p-1.5 text-text"
-            onClick={() => setOpen(false)}
-            aria-label="close"
-          >
-            <X className="h-4 w-4" />
-          </button>
-          <img src={src} alt={alt} className="max-h-full max-w-full rounded bg-white" />
-        </div>
-      )}
-    </>
-  )
+  return <ZoomImage src={src} alt={alt} />
 }

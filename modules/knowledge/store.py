@@ -8,6 +8,12 @@ Chat-Claude writes the folder; the dashboard only reads it. Layout::
       Topics/<Title>.md           one note per topic / sub-topic
       Hypotheses/<ID> <Title>.md  equity research only (for now)
       Visuals/*.png               key charts referenced by topics
+      Data/<name>.chart.json      chart specs referenced by v2 deep notes
+      Data/<name>.scenario.json   scenario specs (what-if) referenced by deep notes
+
+v2 "deep" notes (``format: deep``) keep every ``## `` section in file order
+(``sections``) so the dashboard can render them generically; v1 notes are
+parsed exactly as before.
 
 Everything is tolerant: a broken note becomes an entry in ``warnings`` and the
 rest still loads. ``[[links]]`` resolve across every project that has a
@@ -39,6 +45,9 @@ READING_LIST_REL = "1 - Reading/Reading_List.md"
 
 LATEST_LIMIT = 6
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"}
+DATA_EXTS = {".json"}
+DATA_DIR = "Data"
+READING_LIMIT = 3
 HYPOTHESIS_STATUSES = ("proposed", "open", "supported", "weakened", "rejected")
 
 _LINK_RE = re.compile(r"\[\[([^\]|#^]+)(?:[#^][^\]|]*)?(?:\|[^\]]*)?\]\]")
@@ -47,6 +56,9 @@ _CHANGELOG_RE = re.compile(r"^\s*[-*]\s+(\d{4}-\d{2}-\d{2})\s*:\s*(.*)$")
 _NEXT_RE = re.compile(r"^\s*[-*]\s+\[([^\]]+)\]\s*(.*)$")
 _NEXT_TOPIC_RE = re.compile(r"\s*·\s*\[\[([^\]]+)\]\]\s*$")
 _READING_RE = re.compile(r"^\s*[-*]\s+\[ \]\s+\*\*(.+?)\*\*\s*(?:[—–-]\s*(.*))?$")
+_FENCE_RE = re.compile(r"^\s*(```|~~~)")
+_BLOCK_REF_RE = re.compile(r"^\s*(?:```|~~~)\s*(chart|scenario)\b(.*)$")
+_URL_RE = re.compile(r"^https?://", re.IGNORECASE)
 
 
 def _default_watchlist() -> list[str]:
@@ -210,23 +222,140 @@ def _is_empty_view(text: str) -> bool:
 # --------------------------------------------------------------------------- #
 # Notes
 # --------------------------------------------------------------------------- #
+def _file_entry(s: Any, vault_root: Path) -> dict[str, Any] | None:
+    """One ``sources`` / ``models`` / ``reading`` entry: a vault path or a web url."""
+    if isinstance(s, str):
+        s = {"url": s} if _URL_RE.match(s.strip()) else {"path": s}
+    if not isinstance(s, dict):
+        return None
+    url = _str(s.get("url"))
+    path = _str(s.get("path"))
+    if url and _URL_RE.match(url):
+        host = re.sub(r"^https?://(www\.)?", "", url, flags=re.IGNORECASE).split("/", 1)[0]
+        return {
+            "path": None,
+            "url": url,
+            "label": _str(s.get("label")) or host,
+            "name": host,
+            "folder": None,
+            "exists": True,
+            "kind": "web",
+        }
+    if not path:
+        return None
+    path = path.replace("\\", "/")
+    parts = path.rsplit("/", 2)
+    ext = Path(path).suffix.lower().lstrip(".")
+    return {
+        "path": path,
+        "url": None,
+        "label": _str(s.get("label")) or path.rsplit("/", 1)[-1],
+        "name": path.rsplit("/", 1)[-1],
+        "folder": parts[-2] if len(parts) >= 2 else None,
+        "exists": (vault_root / path).exists(),
+        "kind": _str(s.get("kind")) or ext or "file",
+    }
+
+
 def _sources(raw: Any, vault_root: Path) -> list[dict[str, Any]]:
+    """``sources`` / ``models`` frontmatter list: ``path`` (vault-relative) or ``url`` entries."""
     out: list[dict[str, Any]] = []
     for s in raw if isinstance(raw, list) else []:
-        if isinstance(s, str):
-            s = {"path": s}
-        if not isinstance(s, dict) or not _str(s.get("path")):
-            continue
-        path = str(s["path"]).strip().replace("\\", "/")
-        out.append(
-            {
-                "path": path,
-                "label": _str(s.get("label")) or path.rsplit("/", 1)[-1],
-                "name": path.rsplit("/", 1)[-1],
-                "exists": (vault_root / path).exists(),
-            }
-        )
+        e = _file_entry(s, vault_root)
+        if e:
+            out.append(e)
     return out
+
+
+def _reading(raw: Any, vault_root: Path) -> list[dict[str, Any]]:
+    """``reading`` list (max 3): a source entry plus ``minutes`` and ``why``."""
+    out: list[dict[str, Any]] = []
+    for s in raw if isinstance(raw, list) else []:
+        e = _file_entry(s, vault_root)
+        if not e:
+            continue
+        minutes = s.get("minutes") if isinstance(s, dict) else None
+        try:
+            e["minutes"] = int(minutes) if minutes is not None and str(minutes).strip() else None
+        except (TypeError, ValueError):
+            e["minutes"] = None
+        e["why"] = _str(s.get("why")) if isinstance(s, dict) else None
+        out.append(e)
+    return out[:READING_LIMIT]
+
+
+def _slug(title: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-") or "section"
+
+
+def split_sections_ordered(body: str) -> list[dict[str, str]]:
+    """Every ``## `` section in file order: ``[{title, slug, md}]``.
+
+    Lines inside fenced code blocks are never treated as headings, and the
+    section text (tables, fences) is passed through untouched. Slugs are unique.
+    """
+    out: list[dict[str, str]] = []
+    current: list[str] | None = None
+    in_fence = False
+    seen: dict[str, int] = {}
+    for line in body.splitlines():
+        if _FENCE_RE.match(line):
+            in_fence = not in_fence
+        if not in_fence and line.startswith("## "):
+            title = line[3:].strip()
+            slug = _slug(title)
+            n = seen.get(slug, 0)
+            seen[slug] = n + 1
+            current = []
+            out.append({"title": title, "slug": slug if n == 0 else f"{slug}-{n + 1}", "md": current})  # type: ignore[dict-item]
+            continue
+        if current is not None:
+            current.append(line)
+    return [{**s, "md": "\n".join(s["md"]).strip()} for s in out]  # type: ignore[arg-type]
+
+
+def block_refs(md: str) -> list[tuple[str, str]]:
+    """``[(kind, path)]`` of every ```chart / ```scenario block in a markdown text.
+
+    The path is the first non-empty line inside the fence (or a ``path="..."``
+    attribute on the opening line)."""
+    refs: list[tuple[str, str]] = []
+    lines = (md or "").splitlines()
+    i = 0
+    while i < len(lines):
+        m = _BLOCK_REF_RE.match(lines[i])
+        if not m:
+            i += 1
+            continue
+        kind, rest = m.group(1), m.group(2)
+        attr = re.search(r'path\s*=\s*"([^"]+)"', rest)
+        path = attr.group(1) if attr else None
+        i += 1
+        while i < len(lines) and not _FENCE_RE.match(lines[i]):
+            if path is None and lines[i].strip():
+                path = lines[i].strip()
+            i += 1
+        i += 1  # closing fence
+        if path:
+            refs.append((kind, path.replace("\\", "/")))
+    return refs
+
+
+def _deep_fields(meta: dict[str, Any], body: str, ctx: "_Ctx") -> dict[str, Any]:
+    """Fields every note gets; ``sections`` is filled only for ``format: deep``."""
+    deep = (_str(meta.get("format")) or "").lower() == "deep"
+    rm = meta.get("read_minutes")
+    try:
+        read_minutes = int(rm) if rm is not None and str(rm).strip() else None
+    except (TypeError, ValueError):
+        read_minutes = None
+    return {
+        "format": "deep" if deep else "v1",
+        "sections": split_sections_ordered(body) if deep else [],
+        "read_minutes": read_minutes,
+        "models": _sources(meta.get("models"), ctx.vault_root),
+        "reading": _reading(meta.get("reading"), ctx.vault_root),
+    }
 
 
 def _base_note(meta: dict[str, Any], body: str, file: Path, kind: str, ctx: "_Ctx") -> dict[str, Any]:
@@ -250,6 +379,7 @@ def _base_note(meta: dict[str, Any], body: str, file: Path, kind: str, ctx: "_Ct
         "intro": intro or None,
         "my_view_md": "" if _is_empty_view(view) else view,
         "my_view_empty": _is_empty_view(view),
+        **_deep_fields(meta, body, ctx),
         "_sections": sections,
     }
 
@@ -298,6 +428,9 @@ def parse_hypothesis(text: str, file: Path, ctx: "_Ctx") -> dict[str, Any]:
             "evidence_for": _bullets(sec.get("evidence for", "")),
             "evidence_against": _bullets(sec.get("evidence against", "")),
             "confirm_refute_md": sec.get("what would confirm or refute it", ""),
+            "probability": _str(meta.get("probability")),
+            "kill_criteria": [str(k).strip() for k in (meta.get("kill_criteria") or []) if str(k).strip()]
+            if isinstance(meta.get("kill_criteria"), list) else [],
             "pinned": False,
             "archived": False,
         }
@@ -563,6 +696,20 @@ def _build(pid: str, folders: list[dict[str, Any]], reading_path: Path) -> dict[
             for m in _LINK_RE.finditer(text or ""):
                 resolve(m.group(1).strip(), f"Topics/{t['file']}")
 
+    # deep notes: wikilinks in every section, and chart / scenario references
+    kdir = me["folder"] / KNOWLEDGE_DIR_NAME
+    for n in topics + hyps:
+        where = f"{'Topics' if n['kind'] == 'topic' else 'Hypotheses'}/{n['file']}"
+        for sec in n.get("sections", []):
+            for m in _LINK_RE.finditer(sec["md"]):
+                resolve(m.group(1).strip(), where)
+            for kind, rel in block_refs(sec["md"]):
+                problem = _data_ref_problem(kdir, rel)
+                if problem:
+                    warnings.append(f"{where}: {kind} {rel}: {problem}")
+                elif kind == "scenario":
+                    warnings.extend(f"{where}: {w}" for w in _scenario_problems(kdir, rel))
+
     # --- where we stand + changelog ---------------------------------------------
     where = dict(me["where"])
     for para in where["paragraphs_md"]:
@@ -677,7 +824,8 @@ def _graph(me: dict[str, Any], topics: list[dict[str, Any]], hyps: list[dict[str
     for t in topics:
         role = "archived" if t["archived"] else t["role"]
         nodes.append({"id": f"t:{t['title']}", "kind": "topic", "role": role, "label": t["title"],
-                      "title": t["title"], "area": t["area"], "new": t["new"], "pinned": t["pinned"]})
+                      "title": t["title"], "area": t["area"], "new": t["new"], "pinned": t["pinned"],
+                      "deep": t.get("format") == "deep", "takeaway": t.get("takeaway")})
         if t["archived"]:
             pass  # archived notes hang off the map only through their related links
         elif t["parent_ref"] and t["role"] == "sub":
@@ -736,3 +884,79 @@ def visual_path(project_id: str, rel: str) -> Path:
     if not target.is_file():
         raise FileNotFoundError(f"no visual {raw}")
     return target
+
+
+# --------------------------------------------------------------------------- #
+# Data (chart / scenario JSON specs)
+# --------------------------------------------------------------------------- #
+def _checked_rel(rel: str, allowed: set[str], what: str) -> str:
+    """Normalise ``rel`` and reject absolute paths, ``..``, empty parts and other extensions."""
+    raw = (rel or "").strip().replace("\\", "/")
+    if not raw or raw.startswith("/") or re.match(r"^[a-zA-Z]:", raw) or Path(raw).is_absolute():
+        raise VisualPathError("path must be relative to 3 - Knowledge")
+    if any(p in ("..", "") for p in raw.split("/")):
+        raise VisualPathError("path may not contain '..' or empty parts")
+    if Path(raw).suffix.lower() not in allowed:
+        raise VisualPathError(f"not {what}")
+    return raw
+
+
+def _data_ref_problem(kdir: Path, rel: str) -> str | None:
+    """Why a ```chart / ```scenario reference is unusable, or ``None`` if it is fine."""
+    try:
+        raw = _checked_rel(rel, DATA_EXTS, "a .json file")
+    except VisualPathError as exc:
+        return str(exc)
+    if raw.split("/", 1)[0] != DATA_DIR:
+        return f"must be inside {DATA_DIR}/"
+    if not (kdir / raw).is_file():
+        return "file not found"
+    return None
+
+
+def _scenario_problems(kdir: Path, rel: str) -> list[str]:
+    """Problems inside a scenario spec: invalid JSON or a missing per-scenario chart."""
+    import json
+
+    try:
+        spec = json.loads(_read(kdir / rel))
+    except (OSError, ValueError) as exc:
+        return [f"scenario {rel}: invalid JSON ({exc.__class__.__name__})"]
+    out = []
+    scenarios = spec.get("scenarios") if isinstance(spec, dict) else None
+    if not isinstance(scenarios, list) or not scenarios:
+        return [f"scenario {rel}: no scenarios"]
+    for sc in scenarios:
+        chart = sc.get("chart") if isinstance(sc, dict) else None
+        if chart:
+            problem = _data_ref_problem(kdir, str(chart))
+            if problem:
+                out.append(f"scenario {rel}: chart {chart}: {problem}")
+    return out
+
+
+def data_path(project_id: str, rel: str) -> Path:
+    """Resolve a chart / scenario spec inside the project's ``3 - Knowledge`` folder.
+
+    Same rules as :func:`visual_path`, but only ``.json`` files. Raises
+    ``VisualPathError`` or ``FileNotFoundError``.
+    """
+    kdir = knowledge_dir(project_id)
+    raw = _checked_rel(rel, DATA_EXTS, "a .json file")
+    target = (kdir / raw).resolve()
+    if not target.is_relative_to(kdir.resolve()):
+        raise VisualPathError("path escapes 3 - Knowledge")
+    if not target.is_file():
+        raise FileNotFoundError(f"no data file {raw}")
+    return target
+
+
+def read_data(project_id: str, rel: str) -> Any:
+    """Parsed JSON of a chart / scenario spec. Raises ``ValueError`` on invalid JSON."""
+    import json
+
+    target = data_path(project_id, rel)
+    try:
+        return json.loads(_read(target))
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"invalid JSON in {rel}: line {exc.lineno}") from exc
