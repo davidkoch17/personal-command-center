@@ -9,7 +9,7 @@ import type { KnowledgeGraphNode, ProjectKnowledge } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { KnowledgeProvider, TopicLink, useKnowledge } from "./knowledge-context"
 import { KnowledgeGraph, nodeTitle } from "./knowledge-graph"
-import { LatestTopics } from "./latest-topics"
+import { LatestTopics, TOPIC_DETAIL_ID } from "./latest-topics"
 import { TopicDetail } from "./topic-detail"
 
 /**
@@ -37,7 +37,7 @@ export function KnowledgeSection({ projectId }: { projectId: string }) {
             <LatestTopics />
           </div>
         </div>
-        <div className="panel">
+        <div id={TOPIC_DETAIL_ID} className="panel scroll-mt-4">
           <TopicDetail />
         </div>
       </section>

@@ -349,3 +349,19 @@ def test_api_data(deep_vault):
     bad = deep_vault / "1 - Projects" / "2 - Equity Research" / "3 - Knowledge" / "Data" / "broken.json"
     bad.write_text("{nope", encoding="utf-8")
     assert c.get("/api/projects/2/knowledge/data", params={"path": "Data/broken.json"}).status_code == 422
+
+
+def test_latest_topics_deep_note_gets_short_version_summary(deep_vault):
+    latest = {l["title"]: l for l in _er(deep_vault)["latest"]}
+    deep = latest["Deep pilot"]
+    assert deep["format"] == "deep" and deep["key_points"] == []
+    assert deep["summary"] == "Short **text**, see [[Power and grid]]."
+    v1 = latest["Power and grid"]
+    assert v1["format"] == "v1" and v1["summary"] is None and v1["key_points"]
+
+
+def test_short_summary_sentences_and_fallback():
+    note = {"sections": [{"title": "Short version", "md": "One. Two is **bold**.\nThree? Four. Five."}],
+            "takeaway": "T"}
+    assert store.short_summary(note) == "One. Two is **bold**. Three?"
+    assert store.short_summary({"sections": [], "takeaway": "Only the takeaway."}) == "Only the takeaway."

@@ -5,9 +5,20 @@ import { cn } from "@/lib/utils"
 import { TopicLink, useKnowledge } from "./knowledge-context"
 import { showNewMarkers } from "./graph-views"
 
+/** id of the topic detail box on the project page (scroll target). */
+export const TOPIC_DETAIL_ID = "knowledge-topic-detail"
+
+/** Smooth-scroll the page to the topic detail box (after the selection has rendered). */
+export function scrollToTopicDetail() {
+  requestAnimationFrame(() =>
+    document.getElementById(TOPIC_DETAIL_ID)?.scrollIntoView({ behavior: "smooth", block: "start" }),
+  )
+}
+
 /**
  * Right-hand column next to the map: an accordion of the six latest topics
- * (click = expand the first key points and select it), the collapsed archive,
+ * (click = select it, expand its first key points — or, for a deep note, its
+ * short version — and scroll to the detail box), the collapsed archive,
  * then "reading now" (learning). Tickers live in the topic text, not here.
  */
 export function LatestTopics() {
@@ -27,7 +38,10 @@ export function LatestTopics() {
               <li key={l.title}>
                 <button
                   type="button"
-                  onClick={() => select(l)}
+                  onClick={() => {
+                    select(l)
+                    scrollToTopicDetail()
+                  }}
                   aria-expanded={open}
                   className="flex w-full items-center gap-1.5 py-2 text-left text-sm font-medium text-text hover:text-accent"
                 >
@@ -40,7 +54,26 @@ export function LatestTopics() {
                   <span className="min-w-0 flex-1 truncate">{l.title}</span>
                   {showNew && l.new && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-info" title="new since last update" />}
                 </button>
-                {open && l.key_points.length > 0 && (
+                {open && l.format === "deep" && (
+                  <div className="space-y-1.5 pb-2.5 pl-6 text-sm leading-snug text-text-secondary">
+                    {l.summary && (
+                      <p>
+                        <InlineMd text={l.summary} />
+                      </p>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        select(l)
+                        scrollToTopicDetail()
+                      }}
+                      className="font-mono text-[11px] text-accent hover:underline"
+                    >
+                      read full page ↓
+                    </button>
+                  </div>
+                )}
+                {open && l.format !== "deep" && l.key_points.length > 0 && (
                   <ul className="space-y-1 pb-2.5 pl-6 text-sm text-text-secondary">
                     {l.key_points.map((k, i) => (
                       <li key={i} className="flex gap-2">

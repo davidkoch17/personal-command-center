@@ -341,6 +341,23 @@ def block_refs(md: str) -> list[tuple[str, str]]:
     return refs
 
 
+_SENTENCE_END_RE = re.compile(r"(?<=[.!?])\s+(?=[\"'(*_\[]*[A-Z0-9])")
+
+
+def short_summary(note: dict[str, Any], sentences: int = 3) -> str | None:
+    """First ``sentences`` sentences of a deep note's ``Short version`` section as one
+    line of inline markdown; falls back to the takeaway (``None`` if neither exists)."""
+    md = next(
+        (s["md"] for s in note.get("sections", []) if s["title"].strip().lower().rstrip("?.:!") == "short version"),
+        "",
+    )
+    text = " ".join(ln.strip() for ln in md.splitlines() if ln.strip() and not ln.lstrip().startswith(("```", "|", "#")))
+    if not text:
+        return note.get("takeaway") or note.get("intro")
+    parts = _SENTENCE_END_RE.split(text)
+    return " ".join(parts[:sentences]).strip()
+
+
 def _deep_fields(meta: dict[str, Any], body: str, ctx: "_Ctx") -> dict[str, Any]:
     """Fields every note gets; ``sections`` is filled only for ``format: deep``."""
     deep = (_str(meta.get("format")) or "").lower() == "deep"
@@ -731,7 +748,9 @@ def _build(pid: str, folders: list[dict[str, Any]], reading_path: Path) -> dict[
     latest_sorted.sort(key=lambda n: n["updated"] or "", reverse=True)
     latest = [
         {**_ref(n), "updated": n["updated"], "new": n["new"],
-         "key_points": (n.get("key_points") or n.get("evidence_for") or [])[:3]}
+         "key_points": (n.get("key_points") or n.get("evidence_for") or [])[:3],
+         "format": n.get("format", "v1"),
+         "summary": short_summary(n) if n.get("format") == "deep" else None}
         for n in latest_sorted[:LATEST_LIMIT]
     ]
     pinned_hub = next((t for t in topics if t["pinned"] and t["role"] == "hub" and not t["archived"]), None)

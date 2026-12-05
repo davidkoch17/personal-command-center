@@ -421,6 +421,9 @@ export interface KnowledgeLatest extends KnowledgeRef {
   updated: string | null
   new: boolean
   key_points: string[]
+  format: "deep" | "v1"
+  /** Deep notes: first ~3 sentences of "Short version" (else the takeaway); v1: null. */
+  summary: string | null
 }
 
 export interface KnowledgeWatchlistLink {
