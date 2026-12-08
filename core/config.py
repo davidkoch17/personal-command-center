@@ -293,13 +293,13 @@ CASHFLOW_EXPENSE_CATEGORIES = [
     "Taxes & Fees", "Other", "Work Meal (Reimbursed)", "Rent Pass-Through",
 ]
 CASHFLOW_INCOME_CATEGORIES = [
-    "Salary", "Freelance", "Reimbursement", "Gift", "Interest", "Other",
-    "Rent Pass-Through",
+    "Salary", "Bonus", "Freelance", "Reimbursement", "Gift", "Interest", "Other",
+    "Rent Pass-Through", "Work Meal (Reimbursed)",
 ]
 # Income categories that count as real earned surplus for the reserve/invest
 # split — excludes reimbursements/gifts/interest, which are money moving or
 # being made whole rather than new investable income.
-CASHFLOW_INVESTABLE_INCOME_CATEGORIES = ["Salary", "Freelance"]
+CASHFLOW_INVESTABLE_INCOME_CATEGORIES = ["Salary", "Bonus", "Freelance"]
 # Categories that are real money movement but not *personal* income/spend —
 # the work pays back a meal, or a roommate pays back their share of rent David
 # fronts in full — so they're excluded from the category breakdown / totals /

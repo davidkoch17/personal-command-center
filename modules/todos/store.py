@@ -46,7 +46,8 @@ STATUSES = ("open", "in_progress", "waiting", "done")
 # API exposes it to the UI dropdown.
 AREAS = (
     "Banking", "Wohnung", "Versicherung", "Rechnungen",
-    "Business", "Career", "Investing", "Reading", "Other",
+    "Business", "Career", "Investing", "Reading",
+    "Admin", "Reisen", "Lifestyle", "Other",
 )
 DEFAULT_AREA = "Other"
 # Tasks without a ``project`` belong here (and the UI shows a "no project" hint).
