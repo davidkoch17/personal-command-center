@@ -62,10 +62,13 @@ def list_scenarios(path: Path) -> list[dict[str, Any]]:
 
 
 def save_scenario(path: Path, name: str, overrides: dict[str, Any],
-                  scenario_id: str | None = None) -> dict[str, Any]:
+                  scenario_id: str | None = None,
+                  v2_overrides: dict[str, Any] | None = None) -> dict[str, Any]:
     """Create a scenario, or replace the overrides of ``scenario_id``.
 
     Saving under an existing name (without id) overwrites that scenario.
+    ``overrides`` are relative to the Excel, ``v2_overrides`` relative to the
+    stored ``lifeplan_v2.json`` inputs (``None`` = leave as is).
     """
     name = name.strip()
     if not name:
@@ -89,6 +92,8 @@ def save_scenario(path: Path, name: str, overrides: dict[str, Any],
         items.append(target)
     target["name"] = name
     target["overrides"] = overrides
+    if v2_overrides is not None:
+        target["v2_overrides"] = v2_overrides
     target["updated"] = datetime.now().isoformat(timespec="seconds")
     _write(path, data)
     logger.info("lifeplan scenario saved: %s", target["id"])

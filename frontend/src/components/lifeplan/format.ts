@@ -30,3 +30,25 @@ export function pct(v: number | null | undefined, digits = 1): string {
   if (v == null || !Number.isFinite(v)) return "—"
   return `${(v * 100).toLocaleString(LOCALE, { maximumFractionDigits: digits })} %`
 }
+
+/** v2 style, as on the M-pages: `EUR 41.286` (minus sign `−`). */
+export function eurE(v: number | null | undefined): string {
+  if (v == null || !Number.isFinite(v)) return "–"
+  const sign = v < 0 ? "−" : ""
+  return `${sign}EUR ${Math.round(Math.abs(v)).toLocaleString(LOCALE)}`
+}
+
+/** v2 compact: `EUR 2,85m`, `EUR 412k`, `EUR 900`. */
+export function eurM(v: number | null | undefined): string {
+  if (v == null || !Number.isFinite(v)) return "–"
+  const sign = v < 0 ? "−" : ""
+  const a = Math.abs(v)
+  if (a >= 1_000_000) return `${sign}EUR ${(a / 1_000_000).toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}m`
+  if (a >= 10_000) return `${sign}EUR ${Math.round(a / 1000).toLocaleString(LOCALE)}k`
+  return `${sign}EUR ${Math.round(a).toLocaleString(LOCALE)}`
+}
+
+/** Axis tick in v2 style: `2,5m`, `400k`. */
+export function axisM(v: number): string {
+  return eurM(v).replace("EUR ", "")
+}

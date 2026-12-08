@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react"
 import { cn } from "@/lib/utils"
 
 /** Kinds of numeric input: the stored value is a fraction for "pct". */
-export type NumKind = "eur" | "pct" | "age" | "num"
+export type NumKind = "eur" | "pct" | "pts" | "age" | "num"
 
 const LOCALE = "de-DE"
 
@@ -20,7 +20,7 @@ function parse(text: string, kind: NumKind): number | null {
   return kind === "pct" ? n / 100 : n
 }
 
-const UNIT: Record<NumKind, string> = { eur: "€", pct: "%", age: "J.", num: "" }
+const UNIT: Record<NumKind, string> = { eur: "€", pct: "%", pts: "%", age: "y", num: "" }
 
 /**
  * Compact numeric field with German formatting. Commits on blur / Enter so a

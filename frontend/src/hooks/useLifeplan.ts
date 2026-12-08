@@ -158,6 +158,8 @@ export interface Scenario {
   updated?: string
   overrides: Record<string, unknown>
   inputs: LifePlanInputs
+  v2_overrides?: Record<string, unknown>
+  v2_inputs?: Record<string, unknown>
 }
 
 const BASE_KEY = ["lifeplan"]
@@ -191,7 +193,7 @@ export function computePlan(overrides: unknown) {
 export function useSaveScenario() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (body: { name: string; inputs: LifePlanInputs; id?: string }) =>
+    mutationFn: (body: { name: string; inputs: LifePlanInputs; id?: string; v2_inputs?: Record<string, unknown> }) =>
       api.post<Scenario>("/api/lifeplan/scenarios", body),
     onSuccess: () => qc.invalidateQueries({ queryKey: SCEN_KEY }),
   })
@@ -221,4 +223,153 @@ export function usePromote() {
 
 export function openExcel() {
   return api.post<{ ok: boolean; opened: string }>("/api/lifeplan/open-excel")
+}
+
+// --- v2 (modules/lifeplan/v2.py) ---------------------------------------------
+
+/** v2 inputs as stored in lifeplan_v2.json (percent values as %, e.g. 15 = 15 %). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type V2Inputs = Record<string, any>
+
+export interface Decision {
+  id: string
+  when: string
+  check: string
+  if_yes: string
+  if_no: string
+  status: "open" | "yes" | "no" | "done"
+}
+
+export interface V2Today {
+  as_of: string | null
+  net_worth: number | null
+  cash: number | null
+  portfolio: number | null
+  net_salary_month: number | null
+  salary_months: string[]
+  spending_month: number | null
+  spending_year: number | null
+  spending_months: string[]
+  surplus_month: number | null
+  saving_target_month: number | null
+  saving_vs_target: number | null
+  buffer_target: number
+  buffer_pct: number | null
+}
+
+export interface TimelineRow {
+  age: number
+  year: number
+  title: string
+  gross: number
+  salary_net: number
+  carry: number
+  side: number
+  other: number
+  income: number
+  spending: number
+  loc_extra: number
+  liquid: number
+  real_assets: number
+  net_worth: number
+  hours: number
+  warning: string
+  note: string
+}
+
+export interface MilestoneHit {
+  key: string
+  label: string
+  age: number | null
+  year: number | null
+}
+
+export interface LeverRow {
+  key: string
+  label: string
+  free_age: number | null
+  nw40: number | null
+  nw50: number | null
+  dream_age: number | null
+  d_free: number | null
+  d_nw40: number | null
+  d_nw50: number | null
+  d_dream: number | null
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Loose = Record<string, any>
+
+export interface V2Result {
+  inputs: V2Inputs
+  start: { source: "live" | "manual"; net_worth: number; spending_year: number; cash: number; etf: number }
+  today: V2Today | null
+  nearterm: {
+    plan: { rows: Loose[]; years: Loose[]; buffer_full: string | null; etf_sold: number }
+    car_compare: Loose
+    car: { matrix: Loose[]; selected: Loose; detail: Loose | null; saving_before_car: number }
+  }
+  dream: { params: Loose; result: Loose; levers: Loose[]; presets: Loose[] }
+  career: { series: Loose[]; paths: Loose[]; free_lean_target: number | null }
+  founder: { reference: Loose; routes: Loose[]; settings: Loose }
+  timeline: {
+    rows: TimelineRow[]
+    milestones: MilestoneHit[]
+    net_worth_at: Record<string, number | null>
+    warnings: number
+    params: Loose
+    purchases_on: boolean
+  }
+  levers: { current: Loose; rows: LeverRow[] } | null
+}
+
+export interface V2Catalog {
+  cars: Loose[]
+  second_homes: Record<string, { name: string; pc: number; up: number; price: number }>
+  presets: Record<string, { label: string; v1: Record<string, number>; v2: Loose }>
+}
+
+export interface V2Base {
+  v2: V2Inputs
+  decisions: Decision[]
+  updated: string | null
+  result: V2Result
+  catalog: V2Catalog
+  pages: Record<string, string>
+  file: string
+}
+
+const V2_KEY = ["lifeplan", "v2"]
+
+export function useLifePlanV2() {
+  return useQuery({
+    queryKey: V2_KEY,
+    queryFn: () => api.get<V2Base>("/api/lifeplan/v2"),
+    refetchOnWindowFocus: false,
+  })
+}
+
+/** Excel inputs + v2 inputs → v1 plan and every v2 section. */
+export function computeV2(inputs: unknown, v2: V2Inputs, levers = true) {
+  return api.post<{ inputs: LifePlanInputs; result: LifePlanResult; v2: V2Result }>(
+    "/api/lifeplan/v2/compute",
+    { inputs, v2, levers },
+  )
+}
+
+export function useSaveV2Inputs() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (v2: V2Inputs) => api.put<{ v2: V2Inputs }>("/api/lifeplan/v2/inputs", { v2 }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: V2_KEY }),
+  })
+}
+
+export function useSaveDecisions() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (decisions: Decision[]) =>
+      api.put<{ decisions: Decision[] }>("/api/lifeplan/v2/decisions", { decisions }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: V2_KEY }),
+  })
 }

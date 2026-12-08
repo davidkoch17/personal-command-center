@@ -48,6 +48,13 @@ LIFEPLAN_XLSX = Path(os.getenv("LIFEPLAN_XLSX", str(LIFEPLAN_DIR / "Traumleben_P
 LIFEPLAN_SCENARIOS = Path(
     os.getenv("LIFEPLAN_SCENARIOS", str(LIFEPLAN_DIR / "scenarios.json"))
 )
+# v2: inputs without an Excel cell + decision points; the M0-M6 module pages
+# (HTML specs, served by GET /api/lifeplan/v2/pages/{name}).
+LIFEPLAN_V2_FILE = Path(os.getenv("LIFEPLAN_V2_FILE", str(LIFEPLAN_DIR / "lifeplan_v2.json")))
+LIFEPLAN_PAGES_DIR = Path(os.getenv(
+    "LIFEPLAN_PAGES_DIR",
+    str(VAULT_PATH / "1 - Projects" / "4 - Career" / "1 - Career Plan" / "2 - Life Plan"),
+))
 
 # Due-date push reminders via ntfy (modules/todos/reminders.py). The topic name
 # is the only secret — anyone who knows it can read the pushes. Empty = off.

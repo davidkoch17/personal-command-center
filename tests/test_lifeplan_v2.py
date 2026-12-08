@@ -1,0 +1,264 @@
+"""Lebensplan v2: tax, golden values from the M-pages, store, API."""
+from __future__ import annotations
+
+import json
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from modules.lifeplan import career, dream, founder, levers, nearterm, scenarios, tax, timeline, v2_store
+from modules.lifeplan.inputs import LifePlanInputs
+from modules.lifeplan.today import full_months_before
+from modules.lifeplan.v2 import compute_v2
+
+REL = 0.01
+
+
+def approx(v: float) -> object:
+    return pytest.approx(v, rel=REL)
+
+
+# --------------------------------------------------------------------------- tax
+def test_net_de_analyst():
+    assert tax.net_de(85_000) == approx(52_100)
+
+
+def test_net_de_md():
+    assert tax.net_de(300_000) == approx(169_700)
+
+
+def test_net_uk_and_ch():
+    assert tax.net_uk(250_000) == approx(149_200)
+    assert tax.net_ch(250_000) == approx(177_000)
+
+
+def test_net_ae_and_zero():
+    assert tax.net_ae(250_000) == 250_000
+    assert tax.net(0, "de") == 0
+    assert tax.carry_tax("uk") == pytest.approx(0.326)
+    assert tax.carry_tax("ae") == 0
+
+
+# --------------------------------------------------------------------------- M3 / M2
+def test_m3_golden():
+    r = nearterm.cash_plan({})
+    assert r["buffer_full"] == "Apr 2027"
+    assert r["rows"][11]["net_worth"] == approx(41_286)
+    assert r["rows"][-1]["net_worth"] == approx(121_002)
+    assert r["etf_sold"] == 0
+
+
+def test_m3_car_holds_cash_and_costs_money():
+    cmp = nearterm.car_compare({})
+    assert cmp["with"]["nw_first"] < cmp["without"]["nw_first"]
+    assert cmp["with"]["etf_sold"] == 0
+
+
+def test_m2_shortlist_and_costs():
+    ids = {c["id"] for c in nearterm.CARS}
+    assert {"cx30", "a3"} <= ids
+    a3 = nearterm.CAR_BY_ID["a3"]
+    cash = nearterm.car_costs(a3, "cash", {})
+    assert cash["cash_out"] == pytest.approx(446, abs=2)        # M3's EUR 445 running cost
+    assert cash["econ"] > cash["cash_out"]
+    assert nearterm.car_costs(nearterm.CAR_BY_ID["x5"], "abo", {}) == {"ok": False}
+    assert nearterm.earliest_cash(a3, {}) is not None
+
+
+# --------------------------------------------------------------------------- M1
+def test_m1_presets():
+    assert dream.calc(dream.PRESETS["base"])["target"] == approx(16_200_000)
+    mine = dream.calc(dream.PRESETS["mine"])
+    assert mine["target"] == approx(16_400_000)
+    assert mine["steinway"] == 175_000
+
+
+def test_m1_dream_params_from_excel():
+    p = dream.dream_params(LifePlanInputs(), {})
+    assert p["house"] == 3_000_000 and p["wr"] == pytest.approx(3.5) and p["buf"] == pytest.approx(10)
+    split = dream.preset_split("lean")
+    assert split["v1"]["one_off.house_munich.price"] == 2_000_000
+    assert split["v1"]["running.buffer"] == pytest.approx(0.10)
+    assert split["v2"]["loc"] == "rent"
+
+
+# --------------------------------------------------------------------------- M6
+def test_m6_golden():
+    res = timeline.simulate({})
+    ms = res["milestones"]
+    assert ms["free_today"] == 37
+    assert ms["dream"] == 62
+    assert timeline.net_worth_at(res, 40) == approx(2_850_000)
+    assert timeline.net_worth_at(res, 50) == approx(9_090_000)
+
+
+def test_m6_career_ladder_and_moves():
+    plan = timeline.TIMELINE_DEFAULTS["career"]
+    assert career.career_at(26, plan).gross == 125_000
+    moved = {**plan, "moves": [{"on": True, "age": 29, "track": "ib", "loc": "uk", "level": 3}]}
+    c = career.career_at(29, moved)
+    assert c.loc == "uk" and c.gross == pytest.approx((120_000 + 70_000) * 1.2)
+    stalled = {**plan, "ceiling": "dir"}
+    assert "Director" in career.career_at(45, stalled).title
+
+
+def test_timeline_purchases_move_money_into_assets():
+    v1 = LifePlanInputs()
+    pur = timeline.purchase_items(v1)
+    res = timeline.simulate({"purchases": {**pur, "on": True}})
+    house_age = int(v1.milestones.house_munich)
+    row = next(r for r in res["rows"] if r["age"] == house_age)
+    assert row["real_assets"] > 0
+    assert "buy" in row["note"]
+
+
+# --------------------------------------------------------------------------- M4 / M5
+M4_SETTINGS = dict(nw0=8566, ret=4, spend0=41000, creep=30, london_extra=18000, carry_haircut=50,
+                   carry_delay=6, carry_tax=28.5, dream=16_400_000, wr=3.5, wtax=20, end_age=55)
+
+
+def test_m4_golden():
+    res = {x["key"]: x for x in career.compare_paths(M4_SETTINGS)}
+
+    def at40(k: str) -> float:
+        return next(r["net_worth"] for r in res[k]["rows"] if r["age"] == 40)
+    assert at40("ib") == approx(2_390_000)
+    assert at40("pe") == approx(1_790_000)
+    assert res["ib"]["odds"] == pytest.approx(0.9 * 0.85 ** 3 * 0.35 * 0.6)
+
+
+def test_m5_reference_and_routes():
+    out = founder.compare_routes({})
+    assert out["reference"]["nw50"] == approx(5_200_000)
+    routes = {r["key"]: r for r in out["routes"]}
+    assert routes["side"]["expected50"] == approx(5_370_000)
+    assert routes["search"]["expected50"] == approx(4_360_000)
+    for r in routes.values():
+        assert r["chance_total"] == pytest.approx(1.0)
+        assert r["worst50"] <= r["expected50"]
+
+
+# --------------------------------------------------------------------------- levers
+def test_levers_list_and_deltas():
+    out = levers.run_levers({}, cfg={"spend_less": 1000})
+    keys = [r["key"] for r in out["rows"]]
+    assert {"spend_less", "creep_down", "creep_up", "zurich", "pe_uk", "buy_strong"} <= set(keys)
+    zurich = next(r for r in out["rows"] if r["key"] == "zurich")
+    assert zurich["nw50"] == approx(11_500_000) and zurich["dream_age"] == 55
+    spend = next(r for r in out["rows"] if r["key"] == "spend_less")
+    assert "1.000" in spend["label"] and spend["d_nw50"] > 0
+
+
+# --------------------------------------------------------------------------- orchestrator
+def test_compute_v2_all_sections():
+    out = compute_v2(LifePlanInputs(), {"live": False}, None)
+    assert out["start"]["source"] == "manual"
+    for key in ("nearterm", "dream", "career", "founder", "timeline", "levers"):
+        assert out[key] is not None
+    assert len(out["career"]["series"]) == 50
+    assert out["timeline"]["params"]["dream"] == approx(16_400_000)
+
+
+def test_compute_v2_live_start_and_excel_career():
+    live = {"net_worth": 20_000, "spending_year": 30_000, "cash": 5000, "portfolio": 15_000}
+    v1 = LifePlanInputs.model_validate({"career": {"paths": {"banking": [
+        {"name": "Analyst", "age": 25, "fix": 85000, "bonus": 45000},
+        {"name": "MD", "age": 40, "fix": 300000, "bonus": 400000}]}}})
+    out = compute_v2(v1, {"plan": {"career": {"plan": "excel"}}}, live, with_levers=False)
+    assert out["start"] == {"source": "live", "net_worth": 20_000, "spending_year": 30_000, "cash": 5000, "etf": 15_000}
+    assert out["nearterm"]["plan"]["rows"][0]["etf"] > 15_000
+    assert out["career"]["series"][0]["title"] == "Excel career table"
+    assert out["career"]["series"][0]["gross"] == 130_000
+    assert out["levers"] is None
+
+
+def test_full_months_before():
+    assert full_months_before(date(2026, 12, 8), 4) == ["2026-08", "2026-09", "2026-10", "2026-11"]
+    assert full_months_before(date(2027, 1, 3), 2) == ["2026-11", "2026-12"]
+
+
+# --------------------------------------------------------------------------- store
+def test_store_roundtrip_backup_and_unknown_keys(tmp_path: Path):
+    f = tmp_path / "lifeplan_v2.json"
+    doc = v2_store.load(f)
+    assert doc["inputs"]["plan"]["creep"] == 15 and len(doc["decisions"]) == 7
+    v2_store.save_inputs(f, {"plan": {"creep": 20}})
+    raw = json.loads(f.read_text(encoding="utf-8"))
+    raw["mystery"] = 1
+    raw["inputs"]["extra"] = {"x": 1}
+    f.write_text(json.dumps(raw), encoding="utf-8")
+    v2_store.save_inputs(f, {"plan": {"cut": 100}})
+    raw = json.loads(f.read_text(encoding="utf-8"))
+    assert raw["mystery"] == 1 and raw["inputs"]["extra"] == {"x": 1}
+    assert raw["inputs"]["plan"] == {"creep": 20, "cut": 100}
+    assert (tmp_path / "lifeplan_v2.json.bak").exists()
+    assert v2_store.load(f)["inputs"]["plan"]["end_age"] == 55
+
+
+def test_store_decisions(tmp_path: Path):
+    f = tmp_path / "lifeplan_v2.json"
+    ds = v2_store.load(f)["decisions"]
+    ds[0] = {**ds[0], "status": "yes", "check": "  edited  "}
+    saved = v2_store.save_decisions(f, ds)
+    assert saved[0]["status"] == "yes" and saved[0]["check"] == "edited"
+    with pytest.raises(ValueError):
+        v2_store.save_decisions(f, [{**ds[0], "status": "maybe"}])
+
+
+def test_store_diff():
+    base = v2_store.DEFAULT_INPUTS
+    full = v2_store.deep_merge(base, {"plan": {"creep": 25}, "car": {"on": True}})
+    d = v2_store.diff(base, full)
+    assert d == {"plan": {"creep": 25}, "car": {"on": True}}
+
+
+def test_scenario_keeps_v2_overrides(tmp_path: Path):
+    f = tmp_path / "scenarios.json"
+    s = scenarios.save_scenario(f, "London", {}, v2_overrides={"plan": {"creep": 5}})
+    assert s["v2_overrides"] == {"plan": {"creep": 5}}
+    s2 = scenarios.save_scenario(f, "London", {"start": {"start_wealth": 1}})
+    assert s2["v2_overrides"] == {"plan": {"creep": 5}}
+
+
+# --------------------------------------------------------------------------- API
+@pytest.fixture()
+def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    from fastapi.testclient import TestClient
+
+    from backend.api import lifeplan as api
+    pages = tmp_path / "pages"
+    pages.mkdir()
+    (pages / "M3_Money_Plan.html").write_text("<html>M3</html>", encoding="utf-8")
+    (tmp_path / "secret.html").write_text("no", encoding="utf-8")
+    monkeypatch.setattr(api, "LIFEPLAN_PAGES_DIR", pages)
+    monkeypatch.setattr(api, "LIFEPLAN_V2_FILE", tmp_path / "lifeplan_v2.json")
+    monkeypatch.setattr(api, "_base", lambda: LifePlanInputs())
+    monkeypatch.setattr(api, "_live", lambda buffer_target: None)
+    from fastapi import FastAPI
+    app = FastAPI()
+    app.include_router(api.router, prefix="/api/lifeplan")
+    return TestClient(app)
+
+
+def test_api_pages(client):
+    r = client.get("/api/lifeplan/v2/pages/M3_Money_Plan.html")
+    assert r.status_code == 200 and "M3" in r.text and r.headers["content-type"].startswith("text/html")
+    assert client.get("/api/lifeplan/v2/pages/missing.html").status_code == 404
+    assert client.get("/api/lifeplan/v2/pages/..%2Fsecret.html").status_code in (400, 404)
+    assert client.get("/api/lifeplan/v2/pages/x.exe").status_code == 400
+
+
+def test_api_v2_roundtrip(client):
+    r = client.get("/api/lifeplan/v2")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["pages"] == {"M3": "M3_Money_Plan.html"}
+    assert body["result"]["timeline"]["milestones"][3]["age"] == 37
+    r = client.post("/api/lifeplan/v2/compute", json={"v2": {"plan": {"creep": 30}}, "levers": False})
+    assert r.status_code == 200 and r.json()["v2"]["levers"] is None
+    assert client.put("/api/lifeplan/v2/inputs", json={"v2": {"plan": {"creep": 30}}}).json()["v2"]["plan"]["creep"] == 30
+    ds = client.get("/api/lifeplan/v2").json()["decisions"]
+    ds[1]["status"] = "done"
+    assert client.put("/api/lifeplan/v2/decisions", json={"decisions": ds}).json()["decisions"][1]["status"] == "done"
+    assert client.put("/api/lifeplan/v2/decisions", json={"decisions": [{**ds[0], "status": "x"}]}).status_code == 422

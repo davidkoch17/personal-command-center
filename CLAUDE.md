@@ -277,6 +277,13 @@ Local Streamlit dashboard for David. Reads his Obsidian vault from OneDrive; ren
 - Anzeige: Pop-out bei Deep-Notes Karte 54 % / Panel 46 % (v1 bleibt 75/25; beide Breiten getrennt gemerkt), Knopf "Reading mode" = Panel 80 % mit zentrierter Lesespalte (~110 Zeichen), Esc oder Knopf zurück, gemerkt in localStorage. Deep-Notes haben auf der Karte einen Punkt nach dem Titel; Hover über ein Thema zeigt `takeaway`. Projektseite: derselbe `DeepTopicBody` in voller Breite. Code: `frontend/src/components/knowledge/deep/` (`KnowledgeMarkdown` mit react-markdown + remark-gfm; `ChatMarkdown` bleibt unverändert).
 - Tests: `tests/test_knowledge.py` mit Fixtures in `tests/fixtures/knowledge_deep/` (werden über `tests/fixtures/knowledge/` gelegt; nie der echte Vault).
 
+## Lebensplan v2 (`/workspace/lebensplan`)
+
+- Spec: `AUFTRAG_Lebensplan_v2.md` + the interactive M-pages in `1 - Projects/4 - Career/1 - Career Plan/2 - Life Plan/` (`LIFEPLAN_PAGES_DIR`). Their JS is ported 1:1 to `modules/lifeplan/`: `tax.py` (DE/UK/CH/AE net), `career.py` (M6 ladders + moves, M4 paths), `nearterm.py` (M3 cash plan, M2 cars), `dream.py` (M1 `calc`), `founder.py` (M5), `timeline.py` (M6 `sim` + optional Excel purchases), `levers.py`, `today.py` (live M0 from the ledger), `v2.py` (one call for all sections). Pure compute, no I/O except `today.py` / `v2_store.py`.
+- Storage: Excel stays the source for cells it has (house/car prices, monthly lines, buffer, withdrawal rate/tax, reserve months — the Dream tab edits the v1 draft). Everything else in `LIFEPLAN_DIR\lifeplan_v2.json` (`{version, updated, inputs, decisions[]}`; `.bak` + atomic write, unknown keys kept). Scenarios store `overrides` (Excel) + `v2_overrides` (vs. stored v2 inputs). Decisions are not part of scenarios.
+- API: `GET /api/lifeplan/v2`, `POST /v2/compute {inputs, v2, levers}` (returns v1 result + v2), `PUT /v2/inputs`, `PUT /v2/decisions`, `GET /v2/pages/{name}` (serves M-pages). "Als Basis übernehmen" saves v2 and writes the Excel only if Excel inputs changed.
+- Golden values (tests/test_lifeplan_v2.py) come from the M-pages at their defaults; if a page changes, port the change and update the test. Dev backend writes v2/scenarios to scratch files (`.claude/launch.json`).
+
 ## Global rule from David
 When a task genuinely needs original creative thinking (David's voice, his principles, his strategy), STOP and tell David to think in Miro or OneNote first, then come back. Do not produce the creative output for him.
 

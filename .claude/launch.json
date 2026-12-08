@@ -5,7 +5,7 @@
       "name": "dev-backend",
       "runtimeExecutable": "python",
       "runtimeArgs": ["-m", "uvicorn", "backend.main:app", "--port", "8001"],
-      "env": { "TODOS_FILE": "C:/Users/david/AppData/Local/Temp/todo_scratch/todos.json", "TIME_LOG_FILE": "C:/Users/david/AppData/Local/Temp/todo_scratch/time_log.json", "NTFY_TOPIC": "" },
+      "env": { "TODOS_FILE": "C:/Users/david/AppData/Local/Temp/todo_scratch/todos.json", "TIME_LOG_FILE": "C:/Users/david/AppData/Local/Temp/todo_scratch/time_log.json", "NTFY_TOPIC": "", "LIFEPLAN_V2_FILE": "C:/Users/david/AppData/Local/Temp/todo_scratch/lifeplan_v2.json", "LIFEPLAN_SCENARIOS": "C:/Users/david/AppData/Local/Temp/todo_scratch/lifeplan_scenarios.json" },
       "port": 8001
     },
     {
