@@ -9,7 +9,6 @@ import { Header } from "./header"
 import { NowWorkingBar } from "@/components/time/now-bar"
 import { SearchPalette } from "./search-palette"
 import { PageTransition } from "./page-transition"
-import { JarvisDock } from "@/components/jarvis/jarvis-dock"
 
 /**
  * Overall layout container: fixed header (with the small Jarvis ball), responsive
@@ -74,7 +73,6 @@ export function AppShell() {
         <Toaster />
         <UpdateBanner />
         <SearchPalette />
-        <JarvisDock />
       </div>
     </TooltipProvider>
   )
