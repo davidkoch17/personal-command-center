@@ -96,6 +96,7 @@ Folder layout after the Oct-2026 restructure: `0 - Inbox`, `1 - Projects` (numbe
 | `…/2 - Investing/1 - Notes/{Watchlist, Hypothesis_Tracker, Investment_Philosophy, Anti_Portfolio}.md` | Investing notes; Watchlist.md is the watchlist source of truth | R/W |
 | `…/2 - Investing/2 - Market Briefs/`, `3 - Stock Reports/<TICKER>/` | AI outputs (briefs; `.docx` + `.json` research reports) | W |
 | `1 - Projects/5 - Personal Admin/5 - Routines/todos.json` | **Personal-admin to-dos (single source of truth)** — also edited by claude.ai | R/W (atomic) |
+| `1 - Projects/4 - Career/1 - Career Plan/2 - Life Plan/focus.json` | Focus statements (max 3) on top of `/today`, linked to the life-plan pages | R/W (atomic, `focus.backup.json`) |
 | `…/5 - Routines/1 - Background Runs/` | AI run logs, status, bootstrap scripts | W |
 | `…/5 - Routines/2 - Briefings/`, `3 - Daily Todos/`, `4 - Week Planner/`, `5 - Weekly Reviews/` | Generated briefings / daily priorities / week plans | R/W |
 | `1 - Projects/8 - Ideas/<idea>/` | Idea-validator stage outputs | W |
@@ -208,6 +209,7 @@ Env vars present but read by no code: `TRADINGVIEW_API_KEY`, `WHOOP_*`, `YOUTUBE
 | `/api/money/*` | 9 | Legacy Excel money layer | only Money workspace (URL-only) + one Cash Flow call |
 | `/api/portfolio/*` | 3 | Legacy Excel holdings | Portfolio workspace |
 | `/api/todos` | 5 | To-do tracker | yes |
+| `/api/focus` | 2 | Focus header on Today (`GET` / `PUT` `focus.json`, `modules/focus/store.py`) | yes (Today) |
 | `/api/projects`, `/api/ideas` | 18 | Projects, venture agents, idea pipeline | yes |
 | `/api/brand`, `/api/career` | 15 | Content studio; career | brand yes; **career no** |
 | `/api/watchlist`, `/api/captures`, `/api/research` | 14 | Research & news | yes |
@@ -256,12 +258,12 @@ Env vars present but read by no code: `TRADINGVIEW_API_KEY`, `WHOOP_*`, `YOUTUBE
 
 | Sidebar group | Route | Page |
 |---|---|---|
-| overview | `/today` (default `/`) | Greeting, net worth / open to-dos / cash-flow-review tiles, due-soon + in-progress to-dos |
+| overview | `/today` (default `/`) | Focus header (`focus.json`, editable inline), greeting, net worth / open to-dos / cash-flow-review tiles, due-soon + in-progress to-dos |
 | finance | `/networth` | Donut by asset class, trend (1M–ALL), milestone, accounts hierarchy |
 | finance | `/portfolio` | **Portfolio Hub**, 7 tabs: portfolio (KPIs, indexed performance, allocation vs target, deployment plans, decision alerts), holdings (positions, log/edit transactions, bucket reassignment), watchlist, captures, research, single stock, benchmarks |
 | finance | `/cashflow` | 6 tabs: overview, spending, transactions, reserve & allocation, budget, forecast |
 | planning | `/projects` | Project pillar cards, idea-pipeline summary, weekly briefing, new-project dialog |
-| planning | `/todos` | To-do tracker grouped by priority, filters, edit dialog |
+| planning | `/todos` | To-do tracker grouped by priority, filters, edit dialog; expand all / collapse all (per page, localStorage); expanded cards show subtasks first, notes collapsed |
 | system (collapsible) | `/background-runs`, search (⌘K), `/settings` | Run logs + skill catalogue; vault search; settings & diagnostics |
 | off-sidebar | `/ideas`, `/brand`, `/decision-journal`, `/debug-jarvis` | reachable by link/URL |
 | standalone (new tab) | `/workspace/portfolio` (13 tabs, the deepest finance UI), `/workspace/project/:id`, `/workspace/idea/:name`, `/workspace/brand/:id`, `/workspace/money` (legacy), `/workspace/watchlist/:ticker`, `/chat` | |

@@ -55,6 +55,8 @@ LIFEPLAN_PAGES_DIR = Path(os.getenv(
     "LIFEPLAN_PAGES_DIR",
     str(VAULT_PATH / "1 - Projects" / "4 - Career" / "1 - Career Plan" / "2 - Life Plan"),
 ))
+# Focus header on /today (1-3 statements David picks, linked to life-plan pages).
+FOCUS_FILE = Path(os.getenv("FOCUS_FILE", str(LIFEPLAN_PAGES_DIR / "focus.json")))
 
 # Due-date push reminders via ntfy (modules/todos/reminders.py). The topic name
 # is the only secret — anyone who knows it can read the pushes. Empty = off.

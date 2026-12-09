@@ -14,6 +14,7 @@ import { WaitingField, initialWaitingOn } from "@/components/todos/waiting-field
 import { useToggleSubtask, useUpdateTodo, type Todo, type TodoFields, type TodoStatus } from "@/hooks/useTodos"
 import { cn } from "@/lib/utils"
 import { useTimeSettings } from "@/hooks/useTime"
+import { useTodoExpand } from "@/components/todos/expand-all"
 
 export const STATUS_LABEL: Record<TodoStatus, string> = {
   open: "open",
@@ -85,10 +86,17 @@ const STATUS_PILL: Partial<Record<TodoStatus, "warning" | "accent" | "success">>
  * checkbox, title, then one line of tags (priority, project, area, subtasks,
  * notes). Right, in a fixed-width column so cards line up: status pill (not
  * for "open"), compact due date, session star. Clicking the title expands
- * editable notes, subtasks and the dropdowns.
+ * subtasks, collapsible notes and the dropdowns.
  */
 export function TodoCard({ task, projects, areas, onEdit, handle, hideProjectChip = false }: TodoCardProps) {
-  const [open, setOpen] = useState(false)
+  const expand = useTodoExpand()
+  const [open, setOpen] = useState(expand?.expanded ?? false)
+  // Follow "expand all / collapse all" clicks; a card's own click still wins afterwards.
+  const expandVersion = expand?.version ?? 0
+  useEffect(() => {
+    if (expand && expandVersion > 0) setOpen(expand.expanded)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expandVersion])
   const update = useUpdateTodo()
   const subs = task.subtasks ?? []
   const doneCount = subs.filter((s) => s.done).length
@@ -212,7 +220,7 @@ export function TodoCard({ task, projects, areas, onEdit, handle, hideProjectChi
   )
 }
 
-/** Expanded part: notes, subtasks, priority / project / area / due / status. */
+/** Expanded part: subtasks, notes (collapsed), priority / project / area / due / status. */
 function CardDetails({
   task,
   projects,
@@ -231,6 +239,7 @@ function CardDetails({
   const toggleSub = useToggleSubtask()
   const [notes, setNotes] = useState(task.notes ?? "")
   const [editingNotes, setEditingNotes] = useState(false)
+  const [notesOpen, setNotesOpen] = useState(false)
   const [newSub, setNewSub] = useState("")
   const subs = task.subtasks ?? []
 
@@ -254,34 +263,6 @@ function CardDetails({
 
   return (
     <div className="mb-3 ml-7 mr-2 space-y-3 rounded bg-bg px-3 py-3">
-      <div>
-        <span className="label">notes</span>
-        {editingNotes ? (
-          <Textarea
-            autoFocus
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            onBlur={commitNotes}
-            className="mt-1"
-          />
-        ) : (
-          <button
-            type="button"
-            onClick={() => setEditingNotes(true)}
-            className="mt-1 block w-full rounded-sm border border-dashed border-border px-2 py-1.5 text-left text-sm text-text-secondary hover:border-border-focus"
-            title="click to edit"
-          >
-            {task.notes?.trim() ? (
-              <span className="whitespace-pre-wrap break-words">
-                <LinkifiedText text={task.notes} />
-              </span>
-            ) : (
-              <span className="text-text-label">add notes…</span>
-            )}
-          </button>
-        )}
-      </div>
-
       <div className="space-y-0.5">
         <span className="label">subtasks</span>
         {subs.map((s, i) => (
@@ -306,6 +287,68 @@ function CardDetails({
             add
           </Button>
         </form>
+      </div>
+
+      <div>
+        <div className="flex min-w-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setNotesOpen((o) => !o)
+              if (notesOpen) setEditingNotes(false)
+            }}
+            aria-expanded={notesOpen}
+            className="flex min-w-0 flex-1 items-center gap-1 text-left"
+          >
+            {notesOpen ? (
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-text-secondary" />
+            ) : (
+              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-text-secondary" />
+            )}
+            <span className="label">notes</span>
+            {!notesOpen && task.notes?.trim() && (
+              <span className="ml-1 min-w-0 flex-1 truncate text-xs text-text-label">
+                {task.notes.trim().split(/\r?\n/)[0]}
+              </span>
+            )}
+          </button>
+          {!notesOpen && !task.notes?.trim() && (
+            <button
+              type="button"
+              onClick={() => {
+                setNotesOpen(true)
+                setEditingNotes(true)
+              }}
+              className="shrink-0 text-xs text-text-label hover:text-text"
+            >
+              add notes…
+            </button>
+          )}
+        </div>
+        {notesOpen && (editingNotes ? (
+          <Textarea
+            autoFocus
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            onBlur={commitNotes}
+            className="mt-1"
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={() => setEditingNotes(true)}
+            className="mt-1 block w-full rounded-sm border border-dashed border-border px-2 py-1.5 text-left text-sm text-text-secondary hover:border-border-focus"
+            title="click to edit"
+          >
+            {task.notes?.trim() ? (
+              <span className="whitespace-pre-wrap break-words">
+                <LinkifiedText text={task.notes} />
+              </span>
+            ) : (
+              <span className="text-text-label">add notes…</span>
+            )}
+          </button>
+        ))}
       </div>
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">

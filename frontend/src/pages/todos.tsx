@@ -9,6 +9,7 @@ import { ErrorState } from "@/components/ui/error-state"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useTodos, useUpdateTodo, type Todo } from "@/hooks/useTodos"
 import { TodoGroupView } from "@/components/todos/todo-group-view"
+import { ExpandAllToggle, TodoExpandProvider } from "@/components/todos/expand-all"
 import { TodoDialog } from "@/components/todos/todo-dialog"
 import { QuickAdd } from "@/components/todos/quick-add"
 import { ScreenshotImport } from "@/components/todos/screenshot-import"
@@ -105,6 +106,7 @@ export function Todos() {
   }
 
   return (
+    <TodoExpandProvider storageKey="cc-todos-expand">
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="page-title">to-dos</h1>
@@ -133,6 +135,7 @@ export function Todos() {
             { value: "project", label: "by project" },
           ]}
         />
+        <ExpandAllToggle />
         {view === "all" && (
           <div className="w-40">
             <Select value={area} onValueChange={(v) => setParam("area", v === "all" ? null : v)}>
@@ -220,5 +223,6 @@ export function Todos() {
         />
       )}
     </div>
+    </TodoExpandProvider>
   )
 }

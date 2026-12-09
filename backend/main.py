@@ -32,6 +32,7 @@ from backend.api import (
     watchlist, brand, career, integrations, runs,
     search, skills, reading, system, voice, daily,
     planner, chat, home, captures, research, cashflow, todos, lifeplan,
+    focus,
 )
 from backend.api import time as time_api
 from backend.api import finance
@@ -107,6 +108,7 @@ app.include_router(cashflow.router, prefix="/api/cashflow", tags=["cashflow"])
 app.include_router(todos.router, prefix="/api/todos", tags=["todos"])
 app.include_router(time_api.router, prefix="/api/time", tags=["time"])
 app.include_router(lifeplan.router, prefix="/api/lifeplan", tags=["lifeplan"])
+app.include_router(focus.router, prefix="/api/focus", tags=["focus"])
 app.include_router(watchlist.router, prefix="/api/watchlist", tags=["watchlist"])
 app.include_router(captures.router, prefix="/api/captures", tags=["captures"])
 app.include_router(research.router, prefix="/api/research", tags=["research"])

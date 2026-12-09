@@ -7,6 +7,7 @@ import { TodoGroupView } from "@/components/todos/todo-group-view"
 import { TodoCard } from "@/components/todos/todo-card"
 import { TodoDialog } from "@/components/todos/todo-dialog"
 import { QuickAdd } from "@/components/todos/quick-add"
+import { ExpandAllToggle } from "@/components/todos/expand-all"
 import { useTodos, type Todo } from "@/hooks/useTodos"
 import { splitOpen } from "@/components/todos/todo-meta"
 
@@ -105,6 +106,11 @@ export function ProjectTodos({ folder }: { folder: string }) {
         meta={`${active.length} open · ${starred.length} starred${waiting.length ? ` · ${waiting.length} waiting` : ""}${later.length ? ` · ${later.length} later` : ""}`}
       >
         <QuickAdd defaults={{ project: folder }} placeholder="add a to-do for this project and press enter" />
+        {others.length + starred.length > 0 && (
+          <div className="mt-3">
+            <ExpandAllToggle />
+          </div>
+        )}
       </Panel>
       {isLoading ? (
         <Skeleton className="h-24" />

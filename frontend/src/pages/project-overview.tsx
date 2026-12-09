@@ -10,6 +10,7 @@ import { InlineMd, WikilinkProvider } from "@/components/ui/inline-markdown"
 import { ChatMarkdown } from "@/components/chat/chat-markdown"
 import { AttentionBadges, StatusPicker } from "@/components/projects/overview-bits"
 import { ProjectTodos, StarredTodos, useProjectTodoSplit } from "@/components/todos/project-todos"
+import { TodoExpandProvider } from "@/components/todos/expand-all"
 import { HeaderChips } from "@/components/projects/header-chips"
 import { ProjectTimer } from "@/components/time/project-timer"
 import { RoadmapSwimlane } from "@/components/projects/roadmap-swimlane"
@@ -65,7 +66,12 @@ export function ProjectOverview() {
         </div>
       )}
 
-      {data && id && <OverviewBody id={id} ov={data} />}
+      {data && id && (
+        // Expand all / collapse all for this project's to-do cards, remembered per project.
+        <TodoExpandProvider key={id} storageKey={`cc-todos-expand-project-${id}`}>
+          <OverviewBody id={id} ov={data} />
+        </TodoExpandProvider>
+      )}
     </div>
   )
 }

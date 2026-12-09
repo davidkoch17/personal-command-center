@@ -14,6 +14,7 @@ import { ddmm, useProjectOverviews, type ProjectOverviewCard } from "@/hooks/use
 import { AttentionBadges } from "@/components/projects/overview-bits"
 import { useHandoverInbox } from "@/hooks/useHandover"
 import { TodayTimePanel } from "@/components/time/today-time-panel"
+import { FocusHeader } from "@/components/today/focus-header"
 import { cn, formatCurrency } from "@/lib/utils"
 
 /** How far ahead "coming up" looks. */
@@ -215,6 +216,8 @@ export function Today() {
 
   return (
     <div className="space-y-8">
+      <FocusHeader />
+
       <div>
         <h1 className="page-title normal-case">{greeting(now)}</h1>
         <p className="mt-1 text-sm text-text-secondary">
