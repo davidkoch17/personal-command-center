@@ -23,6 +23,7 @@ from typing import Any
 from core.config import get_logger
 from modules.lifeplan.levers import LEVER_DEFAULTS
 from modules.lifeplan.nearterm import M3_DEFAULTS
+from modules.lifeplan.partner import PARTNER_DEFAULTS
 from modules.lifeplan.timeline import TIMELINE_DEFAULTS
 
 logger = get_logger(__name__)
@@ -47,6 +48,8 @@ DEFAULT_INPUTS: dict[str, Any] = {
         "career": copy.deepcopy(TIMELINE_DEFAULTS["career"]),
         "side": copy.deepcopy(TIMELINE_DEFAULTS["side"]),
         "buy": copy.deepcopy(TIMELINE_DEFAULTS["buy"]),
+        # partner income; stop_age None = same as end_age
+        "partner": copy.deepcopy(PARTNER_DEFAULTS),
     },
     "paths": {"creep": 30, "london_extra": 18000, "carry_tax": 28.5, "stops": {}},
     "founder": {"creep": 30, "exit_tax": 28.5, "after_salary": 150000, "ib_top": "dir",

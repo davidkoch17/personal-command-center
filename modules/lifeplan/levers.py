@@ -8,6 +8,7 @@ from __future__ import annotations
 import copy
 from typing import Any, Callable, Optional
 
+from modules.lifeplan.partner import PARTNER_DEFAULTS
 from modules.lifeplan.timeline import net_worth_at, simulate, with_defaults
 
 Mutator = Callable[[dict[str, Any]], None]
@@ -19,6 +20,12 @@ def _move(age: int, track: str, loc: str, level: int) -> Mutator:
     def f(d: dict[str, Any]) -> None:
         d["career"]["moves"][0] = {"on": True, "age": age, "track": track, "loc": loc, "level": level}
     return f
+
+
+def _partner_on(d: dict[str, Any]) -> None:
+    """Partner income with the default dials (keeps the current dials if already on)."""
+    if not d["partner"].get("on"):
+        d["partner"] = {**PARTNER_DEFAULTS, "on": True}
 
 
 def lever_list(cfg: dict[str, Any] | None = None) -> list[tuple[str, str, Mutator]]:
@@ -44,6 +51,9 @@ def lever_list(cfg: dict[str, Any] | None = None) -> list[tuple[str, str, Mutato
         ("buy_strong", "Buy a company at 39 (strong exit EUR 10m)",
          lambda d: d["buy"].update(on=True, age=39, payout=10_000_000)),
         ("car", "Buy the car now", lambda d: d["car"].update(on=True)),
+        ("partner_on", "Partner income on (defaults)", _partner_on),
+        ("partner_full_time", "Partner works full time after the kids",
+         lambda d: d["partner"].update(on=True, pt_until=0)),
     ]
 
 

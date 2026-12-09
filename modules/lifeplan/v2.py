@@ -39,6 +39,7 @@ def timeline_params(v1: LifePlanInputs, v2: dict[str, Any], start: dict[str, Any
         "nw0": start["net_worth"], "spend0": start["spending_year"], "cut": plan["cut"],
         "creep": plan["creep"], "ret": plan["ret"], "wr": dream_p["wr"], "wtax": dream_p["tax"],
         "end_age": plan["end_age"], "career": plan["career"], "side": plan["side"], "buy": plan["buy"],
+        "partner": plan["partner"],
         "car": {"on": car["on"], "age": PLAN_START_AGE, "price": car["price"]},
         "house_price": dream_p["house"], "dream": dream_target,
         "purchases": {**pur, "on": bool(plan.get("purchases"))},

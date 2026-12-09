@@ -267,6 +267,9 @@ export interface TimelineRow {
   side: number
   other: number
   income: number
+  /** partner gross pay and net pay (incl. splitting bonus and child benefit); 0 when off */
+  partner_gross: number
+  partner_net: number
   spending: number
   loc_extra: number
   liquid: number

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from modules.lifeplan import career, dream, founder, levers, nearterm, scenarios, tax, timeline, v2_store
+from modules.lifeplan import career, dream, founder, levers, nearterm, partner, scenarios, tax, timeline, v2_store
 from modules.lifeplan.inputs import LifePlanInputs
 from modules.lifeplan.today import full_months_before
 from modules.lifeplan.v2 import compute_v2
@@ -111,6 +111,82 @@ def test_timeline_purchases_move_money_into_assets():
     row = next(r for r in res["rows"] if r["age"] == house_age)
     assert row["real_assets"] > 0
     assert "buy" in row["note"]
+
+
+# --------------------------------------------------------------------------- partner
+PARTNER_ON = {**partner.PARTNER_DEFAULTS, "on": True}
+
+# (label, partner dials, m1, free, house, dream, NW40, NW50) - brief of 09.12.2026
+PARTNER_GOLDEN = [
+    ("without partner", None, 35, 37, 38, 62, 2_840_000, 9_080_000),
+    ("defaults 28/30", {}, 35, 39, 35, 59, 3_080_000, 9_950_000),
+    ("together 27, married 29", {"together": 27, "married": 29}, 35, 39, 35, 59, 3_120_000, 10_020_000),
+    ("together 29, married 31", {"together": 29, "married": 31}, 35, 39, 35, 59, 3_050_000, 9_880_000),
+    ("no children", {"kids": []}, 34, 38, 35, 58, 3_250_000, 10_200_000),
+    ("children EUR 800 each", {"kid_cost": 800}, 35, 39, 35, 61, 2_880_000, 9_420_000),
+    ("full time after the kids", {"pt_until": 0}, 35, 38, 35, 58, 3_210_000, 10_200_000),
+    ("salary flat", {"growth": 0}, 35, 39, 35, 60, 3_040_000, 9_690_000),
+]
+
+
+def _near_age(got: int | None, want: int) -> bool:
+    return got is not None and abs(got - want) <= 1
+
+
+@pytest.mark.parametrize("label,dials,m1,free,house,dream_age,nw40,nw50", PARTNER_GOLDEN, ids=[g[0] for g in PARTNER_GOLDEN])
+def test_partner_golden(label, dials, m1, free, house, dream_age, nw40, nw50):
+    p = {} if dials is None else {"partner": {**PARTNER_ON, **dials}}
+    res = timeline.simulate(p)
+    ms = res["milestones"]
+    for key, want in (("m1", m1), ("free_today", free), ("house", house), ("dream", dream_age)):
+        assert _near_age(ms.get(key), want), (key, ms.get(key), want)
+    assert timeline.net_worth_at(res, 40) == approx(nw40)
+    assert timeline.net_worth_at(res, 50) == approx(nw50)
+
+
+def test_partner_rows():
+    rows = {r["age"]: r for r in timeline.simulate({"partner": PARTNER_ON})["rows"]}
+    for age, gross, net in ((28, 60_000, 38_112), (32, 40_518, 33_373), (40, 51_327, 48_599),
+                            (45, 99_171, 70_045), (50, 114_966, 75_109)):
+        assert rows[age]["partner_gross"] == approx(gross), age
+        assert rows[age]["partner_net"] == approx(net), age
+    assert rows[31]["partner_gross"] == 0
+    assert rows[31]["partner_net"] == approx(3_108)          # child benefit only
+    assert "parental leave" in rows[31]["note"] and "Elterngeld" in rows[31]["note"]
+    assert rows[27]["partner_gross"] == 0 and rows[56]["partner_gross"] == 0
+
+
+def test_partner_off_by_default_and_free_while_working():
+    off = timeline.simulate({})
+    assert "free_partner" not in off["milestones"]
+    assert all(r["partner_net"] == 0 for r in off["rows"])
+    on = timeline.simulate({"partner": PARTNER_ON})["milestones"]
+    assert on["free_partner"] <= on["free_today"]
+
+
+def test_partner_net_and_splitting():
+    assert partner.net_alone(60_000, partner.CARE_RATE_NO_KIDS) == approx(37_873)
+    assert partner.splitting_bonus(300_000, 0) == 0
+    assert partner.splitting_bonus(300_000, 60_000) > 0
+    # abroad: her net from the local tax, no splitting
+    assert partner.partner_year(30, PARTNER_ON, 300_000, "ae", True, 55)["net"] == approx(60_000 * 1.03 ** 2)
+
+
+def test_partner_store_defaults_and_levers():
+    pd = v2_store.DEFAULT_INPUTS["plan"]["partner"]
+    assert pd["on"] is True and pd["together"] == 28 and pd["married"] == 30 and pd["kids"] == [31, 33]
+    out = levers.run_levers({})
+    rows = {r["key"]: r for r in out["rows"]}
+    assert rows["partner_on"]["free_age"] == 39 and rows["partner_on"]["d_nw50"] > 0
+    full = levers.run_levers({"partner": PARTNER_ON})
+    assert {r["key"]: r for r in full["rows"]}["partner_full_time"]["d_nw50"] > 0
+
+
+def test_compute_v2_passes_partner():
+    out = compute_v2(LifePlanInputs(), {"live": False, "plan": {"partner": {"stop_age": 50}}}, None, with_levers=False)
+    assert out["timeline"]["params"]["partner"]["on"] is True
+    rows = {r["age"]: r for r in out["timeline"]["rows"]}
+    assert rows[50]["partner_gross"] > 0 and rows[51]["partner_gross"] == 0
 
 
 # --------------------------------------------------------------------------- M4 / M5
@@ -254,7 +330,8 @@ def test_api_v2_roundtrip(client):
     assert r.status_code == 200
     body = r.json()
     assert body["pages"] == {"M3": "M3_Money_Plan.html"}
-    assert body["result"]["timeline"]["milestones"][3]["age"] == 37
+    # v2 defaults have the partner income on: free at 39 (37 without partner)
+    assert body["result"]["timeline"]["milestones"][3]["age"] == 39
     r = client.post("/api/lifeplan/v2/compute", json={"v2": {"plan": {"creep": 30}}, "levers": False})
     assert r.status_code == 200 and r.json()["v2"]["levers"] is None
     assert client.put("/api/lifeplan/v2/inputs", json={"v2": {"plan": {"creep": 30}}}).json()["v2"]["plan"]["creep"] == 30

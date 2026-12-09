@@ -13,6 +13,7 @@ from __future__ import annotations
 import copy
 from typing import Any, Optional
 
+from modules.lifeplan import partner as partner_mod
 from modules.lifeplan import tax
 from modules.lifeplan.career import LOCATIONS, START_AGE, career_at
 from modules.lifeplan.inputs import LifePlanInputs, effective_stages
@@ -36,6 +37,8 @@ TIMELINE_DEFAULTS: dict[str, Any] = {
     "car": {"on": False, "age": 26, "price": 25000},
     "house_price": 3_000_000, "dream": 16_400_000,
     "purchases": {"on": False, "items": [], "rent_year": 0.0},
+    # partner income (modules/lifeplan/partner.py); off unless switched on
+    "partner": {**partner_mod.PARTNER_DEFAULTS, "on": False},
 }
 
 MILESTONES: list[tuple[str, str]] = [
@@ -44,6 +47,7 @@ MILESTONES: list[tuple[str, str]] = [
     ("m1", "EUR 1m"),
     ("free_today", "Free at today's spending"),
     ("free_then", "Free at the spending you have then"),
+    ("free_partner", "Free while she keeps working"),
     ("house", "Grünwald house affordable (30% own money, mortgage under 40% of income)"),
     ("dream", "Dream target reached"),
 ]
@@ -104,6 +108,7 @@ def simulate(p: dict[str, Any], excel: Optional[list[tuple[float, float]]] = Non
     """M6 ``sim`` + optional purchases. Returns yearly rows and milestone ages."""
     p = with_defaults(p)
     c, side, buy, car, pur = p["career"], p["side"], p["buy"], p["car"], p["purchases"]
+    pp = p["partner"] if (p.get("partner") or {}).get("on") else None
     liquid = float(p["nw0"])
     spend0 = p["spend0"] - p["cut"] * 12
     spend = spend0
@@ -150,7 +155,10 @@ def simulate(p: dict[str, Any], excel: Optional[list[tuple[float, float]]] = Non
         if car["on"] and age == car["age"]:
             liquid -= car["price"]
             notes.append("car")
-        inc = salary_net + carry + side_net + other
+        py = partner_mod.partner_year(age, pp, g, loc, working, p["end_age"])
+        if py["note"]:
+            notes.append(py["note"])
+        inc = salary_net + carry + side_net + other + py["income"]
         if base is None:
             base = salary_net
         if g:
@@ -177,7 +185,8 @@ def simulate(p: dict[str, Any], excel: Optional[list[tuple[float, float]]] = Non
         if house_item and age >= house_item["age"]:
             bought_extra -= pur.get("rent_year", 0.0)
             real -= debt
-        sp_total = sp + bought_extra + loan_payment
+        sp_total = sp + bought_extra + loan_payment + py["spending"]
+        household0 = spend0 + py["cost"]   # today's spending incl. her living cost
 
         liquid = liquid * (1 + p["ret"] / 100) + inc - sp_total
         nw = liquid + real
@@ -188,12 +197,15 @@ def simulate(p: dict[str, Any], excel: Optional[list[tuple[float, float]]] = Non
         chk("k100", nw >= 1e5)
         chk("k500", nw >= 5e5)
         chk("m1", nw >= 1e6)
-        chk("free_today", liquid * wr >= spend0)
-        chk("free_then", liquid * wr >= spend)
+        chk("free_today", liquid * wr >= household0)
+        chk("free_then", liquid * wr >= spend + py["cost"])
+        if pp:
+            chk("free_partner", liquid * wr >= household0 - py["income"])
         chk("house", liquid >= p["house_price"] * HOUSE_EQUITY_SHARE and inc * HOUSE_PAYMENT_MAX >= mort)
         chk("dream", nw >= p["dream"])
         rows.append({"age": age, "year": BIRTH_YEAR + age, "title": title, "gross": g, "salary_net": salary_net,
-                     "carry": carry, "side": side_net, "other": other, "income": inc, "spending": sp_total,
+                     "carry": carry, "side": side_net, "other": other, "income": inc,
+                     "partner_gross": py["gross"], "partner_net": py["income"], "spending": sp_total,
                      "loc_extra": loc_extra, "liquid": liquid, "real_assets": real, "net_worth": nw,
                      "hours": hours, "warning": "Liquid money negative" if liquid < 0 else "",
                      "note": ", ".join(notes)})
