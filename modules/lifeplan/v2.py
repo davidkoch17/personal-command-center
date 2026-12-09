@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from modules.lifeplan import career, dream, founder, levers, nearterm, timeline
+from modules.lifeplan import career, dream, founder, levers, nearterm, overview, timeline
 from modules.lifeplan.inputs import LifePlanInputs
 from modules.lifeplan.v2_store import DEFAULT_INPUTS, deep_merge
 
@@ -32,16 +32,17 @@ def start_values(v2: dict[str, Any], live: Optional[dict[str, Any]]) -> dict[str
 
 
 def timeline_params(v1: LifePlanInputs, v2: dict[str, Any], start: dict[str, Any],
-                    dream_p: dict[str, Any], dream_target: float) -> dict[str, Any]:
+                    dream_p: dict[str, Any], dream_target: float,
+                    dream_portfolio: Optional[float] = None) -> dict[str, Any]:
     plan, car = v2["plan"], v2["car"]
-    pur = timeline.purchase_items(v1)
+    pur = timeline.purchase_items(v1, dream_p, plan.get("purchase_ages") or {})
     return {
         "nw0": start["net_worth"], "spend0": start["spending_year"], "cut": plan["cut"],
         "creep": plan["creep"], "ret": plan["ret"], "wr": dream_p["wr"], "wtax": dream_p["tax"],
         "end_age": plan["end_age"], "career": plan["career"], "side": plan["side"], "buy": plan["buy"],
         "partner": plan["partner"],
         "car": {"on": car["on"], "age": PLAN_START_AGE, "price": car["price"]},
-        "house_price": dream_p["house"], "dream": dream_target,
+        "house_price": dream_p["house"], "dream": dream_target, "dream_portfolio": dream_portfolio,
         "purchases": {**pur, "on": bool(plan.get("purchases"))},
     }
 
@@ -76,7 +77,8 @@ def compute_v2(v1: LifePlanInputs, v2_inputs: dict[str, Any], live: Optional[dic
     near = {"plan": nearterm.cash_plan(nt_p), "car_compare": nearterm.car_compare(nt_p),
             "car": nearterm.car_panel(car_params(v2, start))}
 
-    tp = timeline_params(v1, v2, start, dream_p, target)
+    dres = dream_out["result"]
+    tp = timeline_params(v1, v2, start, dream_p, target, dres["portfolio_needed"] + dres["reserve"])
     excel = timeline.excel_career(v1) if v2["plan"]["career"].get("plan") == "excel" else None
     tl = timeline.simulate(tp, excel)
 
@@ -95,6 +97,7 @@ def compute_v2(v1: LifePlanInputs, v2_inputs: dict[str, Any], live: Optional[dic
                  "free_nw": start["spending_year"] / wr if wr else 0, "end_age": v2["plan"]["end_age"]}
     routes = f.get("routes") or founder.default_routes()
 
+    lever_out = levers.run_levers(tp, excel, v2["levers"], base=tl) if with_levers else None
     return {
         "inputs": v2,
         "start": start,
@@ -112,6 +115,7 @@ def compute_v2(v1: LifePlanInputs, v2_inputs: dict[str, Any], live: Optional[dic
         },
         "founder": {**founder.compare_routes(founder_s, routes), "settings": founder_s},
         "timeline": {"rows": tl["rows"], **timeline.summary(tl), "params": {k: v for k, v in tp.items() if k != "purchases"},
-                     "purchases_on": tp["purchases"]["on"]},
-        "levers": levers.run_levers(tp, excel, v2["levers"], base=tl) if with_levers else None,
+                     "purchases_on": tp["purchases"]["on"], "purchases": tl["purchases"]},
+        "levers": lever_out,
+        "overview": overview.build(tl, tp, dream_p, dres, lever_out, excel),
     }

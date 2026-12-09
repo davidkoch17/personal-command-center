@@ -24,11 +24,11 @@ import {
   Card,
   DataTable,
   DetailsLink,
-  Toggle,
   ageText,
   type V2SectionProps,
 } from "./common";
 import { PartnerCard } from "./partner-card";
+import { PurchasesCard } from "./purchases-card";
 
 const pts = (v: number) => (Math.round(v * 100) / 100).toLocaleString("de-DE");
 
@@ -212,12 +212,6 @@ export function TimelineSection({
               value={p.end_age}
               onChange={setP("end_age")}
             />
-            <Toggle
-              label="Buy the dream purchases at the Excel ages"
-              hint="houses, cars, mortgage"
-              checked={!!p.purchases}
-              onChange={setP("purchases")}
-            />
             <div className="mt-2 space-y-0.5 border-t border-border pt-2 text-[11px] text-text-label">
               <div className="flex justify-between">
                 <span>Start net worth / spending</span>
@@ -247,6 +241,7 @@ export function TimelineSection({
               </div>
             </div>
           </Card>
+          <PurchasesCard v2={v2} setV2={setV2} items={result.timeline.purchases ?? []} />
           <PartnerCard v2={v2} setV2={setV2} />
         </div>
         <div className="space-y-4">

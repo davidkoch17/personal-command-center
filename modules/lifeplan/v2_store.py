@@ -24,7 +24,7 @@ from core.config import get_logger
 from modules.lifeplan.levers import LEVER_DEFAULTS
 from modules.lifeplan.nearterm import M3_DEFAULTS
 from modules.lifeplan.partner import PARTNER_DEFAULTS
-from modules.lifeplan.timeline import TIMELINE_DEFAULTS
+from modules.lifeplan.timeline import PURCHASE_KEYS, TIMELINE_DEFAULTS
 
 logger = get_logger(__name__)
 
@@ -44,7 +44,10 @@ DEFAULT_INPUTS: dict[str, Any] = {
     "dream": {"preset": "mine", "loc": "capetown", "sh": 1_086_957, "rentyr": 0, "stein": True,
               "steinp": 175000, "car1": True, "car2": True, "car3": True, "kids": 2, "school": "intl"},
     "plan": {
-        "cut": 0, "creep": 15, "ret": 4, "end_age": 55, "purchases": False,
+        "cut": 0, "creep": 15, "ret": 4, "end_age": 55,
+        # dream purchases on the timeline; per item "auto" or a fixed age (David's age)
+        "purchases": True,
+        "purchase_ages": {k: "auto" for k in PURCHASE_KEYS},
         "career": copy.deepcopy(TIMELINE_DEFAULTS["career"]),
         "side": copy.deepcopy(TIMELINE_DEFAULTS["side"]),
         "buy": copy.deepcopy(TIMELINE_DEFAULTS["buy"]),

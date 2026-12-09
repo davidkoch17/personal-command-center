@@ -67,12 +67,16 @@ import { FounderSection } from "@/components/lifeplan/v2/founder-section";
 import { TimelineSection } from "@/components/lifeplan/v2/timeline-section";
 import { LeversSection } from "@/components/lifeplan/v2/levers-section";
 import { DecisionsSection } from "@/components/lifeplan/v2/decisions-section";
+import { OverviewSection } from "@/components/lifeplan/v2/overview-section";
 import { DetailsLink, ageText } from "@/components/lifeplan/v2/common";
 
 const BASE_ID = "__base__";
 const CURRENT_ID = "__current__";
 const TAB_KEY = "lebensplan.tab";
+// one-time switch of the stored tab to the new Overview (09.12.2026)
+const TAB_RESET_KEY = "lebensplan.tab.overview-reset";
 const SECTIONS: [string, string][] = [
+  ["overview", "Overview"],
   ["today", "Today"],
   ["next", "Next 3 years"],
   ["dream", "Dream life"],
@@ -82,7 +86,7 @@ const SECTIONS: [string, string][] = [
   ["levers", "Levers"],
   ["decisions", "Decisions"],
   ["compare", "Compare scenarios"],
-  ["excel", "Excel model (v1)"],
+  ["excel", "Excel check (v1)"],
 ];
 
 type CompareItem = {
@@ -124,9 +128,14 @@ export function Lebensplan() {
   const deleteScenario = useDeleteScenario();
   const promote = usePromote();
   const saveV2 = useSaveV2Inputs();
-  const [tab, setTab] = useState<string>(
-    () => localStorage.getItem(TAB_KEY) ?? "timeline",
-  );
+  const [tab, setTab] = useState<string>(() => {
+    if (!localStorage.getItem(TAB_RESET_KEY)) {
+      localStorage.setItem(TAB_RESET_KEY, "1");
+      return "overview";
+    }
+    const stored = localStorage.getItem(TAB_KEY);
+    return stored && SECTIONS.some(([k]) => k === stored) ? stored : "overview";
+  });
   const [v2draft, setV2draft] = useState<V2Inputs | null>(null);
   const [v2result, setV2result] = useState<V2Result | null>(null);
 
@@ -499,11 +508,30 @@ export function Lebensplan() {
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="flex-wrap [&>button]:normal-case">
           {SECTIONS.map(([k, l]) => (
-            <TabsTrigger key={k} value={k}>
+            <TabsTrigger
+              key={k}
+              value={k}
+              className={cn(
+                k === "overview" &&
+                  "mb-1 mr-2 rounded-md border-b-0 bg-accent px-4 text-[15px] font-bold text-white hover:bg-accent/90 hover:text-white data-[state=active]:text-white data-[state=active]:ring-2 data-[state=active]:ring-accent/40 data-[state=active]:ring-offset-2 data-[state=active]:ring-offset-bg",
+                k === "excel" &&
+                  "ml-auto text-text-label data-[state=active]:border-text-label data-[state=active]:text-text-secondary",
+              )}
+            >
               {l}
             </TabsTrigger>
           ))}
         </TabsList>
+        <TabsContent value="overview">
+          <OverviewSection
+            result={v}
+            decisions={v2Q.data.decisions}
+            onOpenTab={(t) => {
+              setTab(t);
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+          />
+        </TabsContent>
         <TabsContent value="today">
           <TodaySection {...sectionProps} result={v} />
         </TabsContent>
@@ -590,6 +618,10 @@ export function Lebensplan() {
           </div>
         </TabsContent>
         <TabsContent value="excel">
+          <p className="mb-3 rounded-sm border border-border bg-bg-panel px-3 py-2 text-xs text-text-label">
+            Old Excel engine: spending is a share of the dream budget, so its
+            numbers differ from v2.
+          </p>
           <div className="mb-3 grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
             <Kpi
               label="Target wealth (Excel)"

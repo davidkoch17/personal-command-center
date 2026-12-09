@@ -278,6 +278,73 @@ export interface TimelineRow {
   hours: number
   warning: string
   note: string
+  loc?: string
+  debt?: number
+  purchases_out?: number
+  /** portfolio needed to be free at the spending then (dashed "free" line) */
+  free_need?: number
+  flows?: { in: Record<string, number>; out: Record<string, number> }
+}
+
+export interface PurchasePlanItem {
+  key: string
+  label: string
+  /** "auto" or a fixed age */
+  mode: "auto" | number
+  /** age the item is bought (null = never) */
+  age: number | null
+  price: number
+  equity: number
+  value: number
+  running: number
+}
+
+export interface OverviewKpi {
+  key: string
+  label: string
+  age?: number | null
+  amount?: number | null
+  tab: string
+}
+
+export interface OverviewEvent {
+  age: number
+  kind: "career" | "move" | "business" | "partner" | "child" | "purchase" | "stop"
+  label: string
+  detail?: string
+  tab: string
+  key?: string
+}
+
+export interface LaneSegment {
+  from: number
+  to: number
+  label: string
+  tone?: string
+  loc?: string
+}
+
+export interface OverviewDriver {
+  key: string
+  label: string
+  tab: string
+  value: string
+  variation?: string
+  dream_age?: number | null
+  d_dream?: number | null
+  d_nw50?: number | null
+  weight: number
+}
+
+export interface V2Overview {
+  verdict: string
+  kpis: OverviewKpi[]
+  events: OverviewEvent[]
+  lanes: { key: string; label: string; tab: string; segments: LaneSegment[] }[]
+  drivers: OverviewDriver[]
+  purchases: PurchasePlanItem[]
+  dream_line: { value: number; label: string }
+  locations: Record<string, string>
 }
 
 export interface MilestoneHit {
@@ -322,8 +389,10 @@ export interface V2Result {
     warnings: number
     params: Loose
     purchases_on: boolean
+    purchases: PurchasePlanItem[]
   }
   levers: { current: Loose; rows: LeverRow[] } | null
+  overview: V2Overview
 }
 
 export interface V2Catalog {

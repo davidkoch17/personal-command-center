@@ -189,6 +189,119 @@ def test_compute_v2_passes_partner():
     assert rows[50]["partner_gross"] > 0 and rows[51]["partner_gross"] == 0
 
 
+# --------------------------------------------------------------------------- purchases (Overview brief)
+def _v2(extra: dict | None = None, levers_on: bool = False) -> dict:
+    return compute_v2(LifePlanInputs(), v2_store.deep_merge({"live": False}, extra or {}), None,
+                      with_levers=levers_on)
+
+
+def _bought(out: dict) -> dict:
+    return {x["key"]: x["age"] for x in out["timeline"]["purchases"]}
+
+
+# purchases-on default (v2 defaults, Excel defaults, partner on) - brief of 09.12.2026
+PURCHASES_ON_GOLDEN = {
+    "milestones": {"m1": 37, "free_today": 45, "free_partner": 34, "house": 35, "dream": None},
+    "nw40": 1_834_000, "nw50": 6_479_000,
+    "ages": {"house_munich": 35, "main_car": 51, "steinway": 51, "house_cape": 53, "sports_car": 54, "fun_car": 54},
+}
+
+
+def test_purchases_on_is_default_and_items():
+    assert v2_store.DEFAULT_INPUTS["plan"]["purchases"] is True
+    assert set(v2_store.DEFAULT_INPUTS["plan"]["purchase_ages"].values()) == {"auto"}
+    out = _v2()
+    items = {x["key"]: x for x in out["timeline"]["purchases"]}
+    assert list(items) == ["house_munich", "main_car", "steinway", "house_cape", "sports_car", "fun_car"]
+    assert items["steinway"]["price"] == 175_000 and items["steinway"]["running"] == 0
+    assert all(x["mode"] == "auto" for x in items.values())
+    # Dream life switches decide which items exist
+    assert "sports_car" not in _bought(_v2({"dream": {"car2": False}}))
+    assert "house_cape" not in _bought(_v2({"dream": {"loc": "rent"}}))
+
+
+def test_purchases_on_golden():
+    out = _v2()
+    ms = {m["key"]: m["age"] for m in out["timeline"]["milestones"]}
+    for k, want in PURCHASES_ON_GOLDEN["milestones"].items():
+        assert ms[k] == want, (k, ms[k], want)
+    assert out["timeline"]["net_worth_at"]["40"] == approx(PURCHASES_ON_GOLDEN["nw40"])
+    assert out["timeline"]["net_worth_at"]["50"] == approx(PURCHASES_ON_GOLDEN["nw50"])
+    assert _bought(out) == PURCHASES_ON_GOLDEN["ages"]
+
+
+def test_purchases_off_keeps_partner_golden():
+    ms = {m["key"]: m["age"] for m in _v2({"plan": {"purchases": False}})["timeline"]["milestones"]}
+    assert ms["free_today"] == 39 and ms["house"] == 35 and ms["dream"] == 59
+
+
+@pytest.mark.parametrize("partner_on", [True, False])
+def test_auto_house_is_first_age_the_house_test_passes(partner_on):
+    on = _v2({"plan": {"partner": {"on": partner_on}}})
+    off = _v2({"plan": {"partner": {"on": partner_on}, "purchases": False}})
+    house_off = next(m["age"] for m in off["timeline"]["milestones"] if m["key"] == "house")
+    assert _bought(on)["house_munich"] == house_off
+
+
+def test_auto_items_wait_until_free_after_paying():
+    out = _v2()
+    ages = _bought(out)
+    rows = {r["age"]: r for r in out["timeline"]["rows"]}
+    a = ages["main_car"]
+    assert rows[a]["liquid"] >= rows[a]["free_need"]          # free after paying
+    # one year earlier the same purchase would have left him below the free portfolio
+    early = _v2({"plan": {"purchase_ages": {"main_car": a - 1}}})
+    r_early = next(r for r in early["timeline"]["rows"] if r["age"] == a - 1)
+    assert r_early["liquid"] < r_early["free_need"]
+    # order: main car, Steinway (not before the house), Cape Town, sports car, fun car
+    assert ages["main_car"] <= ages["steinway"] <= ages["house_cape"] <= ages["sports_car"] <= ages["fun_car"]
+    assert ages["steinway"] >= ages["house_munich"]
+
+
+def test_fixed_purchase_age_and_never():
+    out = _v2({"plan": {"purchase_ages": {"sports_car": 40, "fun_car": 999}}})
+    items = {x["key"]: x for x in out["timeline"]["purchases"]}
+    assert items["sports_car"]["mode"] == 40 and items["sports_car"]["age"] == 40
+    assert items["fun_car"]["age"] is None
+    row = next(r for r in out["timeline"]["rows"] if r["age"] == 40)
+    assert "Sports car" in row["note"] and row["flows"]["out"]["purchases"] >= 180_000
+    # an item that is never bought means the dream (with purchases) is never reached
+    assert next(m["age"] for m in out["timeline"]["milestones"] if m["key"] == "dream") is None
+
+
+def test_dream_with_purchases_needs_all_items_and_portfolio():
+    out = _v2({"plan": {"end_age": 65}})
+    ms = {m["key"]: m["age"] for m in out["timeline"]["milestones"]}
+    d = ms["dream"]
+    assert d is not None and d >= max(_bought(out).values())
+    need = out["dream"]["result"]["portfolio_needed"] + out["dream"]["result"]["reserve"]
+    rows = {r["age"]: r for r in out["timeline"]["rows"]}
+    assert rows[d]["liquid"] >= need and rows[d - 1]["liquid"] < need
+
+
+def test_overview_matches_header_and_has_all_parts():
+    out = _v2(levers_on=True)
+    o = out["overview"]
+    ms = {m["key"]: m["age"] for m in out["timeline"]["milestones"]}
+    k = {x["key"]: x for x in o["kpis"]}
+    for key in ("free_today", "free_partner", "m1", "house", "dream"):
+        assert k[key]["age"] == ms[key]
+    assert k["nw50"]["amount"] == out["timeline"]["net_worth_at"]["50"]
+    assert "free at 45" in o["verdict"] and "house at 35" in o["verdict"]
+    kinds = {e["kind"] for e in o["events"]}
+    assert {"career", "business", "partner", "child", "purchase", "stop"} <= kinds
+    assert [l["key"] for l in o["lanes"]] == ["career", "partner", "children", "business", "homes", "work"]
+    weights = [d["weight"] for d in o["drivers"]]
+    assert weights == sorted(weights, reverse=True) and len(o["drivers"]) == 9
+    for r in out["timeline"]["rows"]:
+        f = r["flows"]
+        assert sum(f["in"].values()) == pytest.approx(r["income"])
+        assert sum(f["out"].values()) - f["out"]["purchases"] == pytest.approx(r["spending"])
+    flows = out["timeline"]["rows"][10]["flows"]
+    assert set(flows["in"]) == {"salary", "carry", "side", "partner", "child_benefit", "sales"}
+    assert flows["out"]["housing"] > 0
+
+
 # --------------------------------------------------------------------------- M4 / M5
 M4_SETTINGS = dict(nw0=8566, ret=4, spend0=41000, creep=30, london_extra=18000, carry_haircut=50,
                    carry_delay=6, carry_tax=28.5, dream=16_400_000, wr=3.5, wtax=20, end_age=55)
@@ -330,8 +443,12 @@ def test_api_v2_roundtrip(client):
     assert r.status_code == 200
     body = r.json()
     assert body["pages"] == {"M3": "M3_Money_Plan.html"}
-    # v2 defaults have the partner income on: free at 39 (37 without partner)
-    assert body["result"]["timeline"]["milestones"][3]["age"] == 39
+    # v2 defaults: partner on and dream purchases on (auto) -> free at 45
+    # (39 with purchases off, 37 also without partner; see test_purchases_on_golden)
+    assert body["result"]["timeline"]["milestones"][3]["age"] == 45
+    assert body["result"]["overview"]["verdict"].startswith("On this plan")
+    off = client.post("/api/lifeplan/v2/compute", json={"v2": {"plan": {"purchases": False}}, "levers": False}).json()
+    assert off["v2"]["timeline"]["milestones"][3]["age"] == 39
     r = client.post("/api/lifeplan/v2/compute", json={"v2": {"plan": {"creep": 30}}, "levers": False})
     assert r.status_code == 200 and r.json()["v2"]["levers"] is None
     assert client.put("/api/lifeplan/v2/inputs", json={"v2": {"plan": {"creep": 30}}}).json()["v2"]["plan"]["creep"] == 30
