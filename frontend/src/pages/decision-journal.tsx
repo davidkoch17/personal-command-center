@@ -5,6 +5,7 @@ import {
   DecisionList,
   DecisionLogForm,
 } from "@/components/finance/journal-panel"
+import { PlanImpactPanel } from "@/components/lifeplan/link/plan-link"
 
 /**
  * Decision Journal page (/decision-journal) — the full behavioral layer:
@@ -25,6 +26,7 @@ export function DecisionJournal() {
         <AntiPortfolioPanel />
       </div>
 
+      <PlanImpactPanel />
       <DecisionList filterable />
 
       <Collapsible title="log a decision" meta="thesis · conviction · pre-mortem" defaultOpen>

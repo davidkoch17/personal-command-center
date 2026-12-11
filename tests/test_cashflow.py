@@ -15,6 +15,8 @@ def isolated_ledger(tmp_path, monkeypatch):
     monkeypatch.setattr(cashflow, "CASHFLOW_RESERVE_BALANCE_FILE", tmp_path / "cashflow_reserve_balance.json")
     monkeypatch.setattr(cashflow, "CASHFLOW_RESERVE_TARGET_FILE", tmp_path / "cashflow_reserve_target.json")
     monkeypatch.setattr(cashflow, "CASHFLOW_ACCOUNTS_FILE", tmp_path / "cashflow_accounts.json")
+    monkeypatch.setattr(cashflow, "CASHFLOW_GOAL_FILE", tmp_path / "cashflow_goal.json")
+    monkeypatch.setattr(cashflow, "LIFEPLAN_TARGETS_FILE", tmp_path / "lifeplan_targets.json")
 
 
 def make_entry(**overrides) -> cashflow.CashflowEntry:

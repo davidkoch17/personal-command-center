@@ -37,6 +37,7 @@ from typing import Literal, Optional
 from pydantic import BaseModel, Field
 
 from core.config import (
+    LIFEPLAN_TARGETS_FILE,
     CASHFLOW_ACCOUNTS_FILE,
     CASHFLOW_ALERT_CATEGORY_SPIKE_MULTIPLIER,
     CASHFLOW_ALERT_RESERVE_NEAR_FULL,
@@ -335,15 +336,59 @@ def set_reserve_balance(month: str, value: float) -> None:
     logger.info("Reserve balance for %s set to %.2f", month, value)
 
 
+def plan_targets() -> dict:
+    """Published Lebensplan targets (saved base), ``{}`` if none were published yet.
+
+    Read straight from the JSON so the finance layer never imports the planner.
+    """
+    return _load_json(LIFEPLAN_TARGETS_FILE)
+
+
+def _plan_number(key: str) -> Optional[float]:
+    val = plan_targets().get(key)
+    return float(val) if isinstance(val, (int, float)) else None
+
+
+def reserve_target_info() -> dict:
+    """Reserve target with its source: the plan (default) or David's manual override.
+
+    File format: ``{"target": <manual value>, "override": true|false}``. A file
+    without the flag (written before Lebensplan v3) counts as "use the plan".
+    Without published plan targets the manual value / ``NOTGROSCHEN_TARGET`` applies.
+    """
+    data = _load_json(CASHFLOW_RESERVE_TARGET_FILE)
+    manual = data.get("target")
+    plan = _plan_number("reserve_target")
+    override = bool(data.get("override"))
+    if not override and plan is not None:
+        value, source = plan, "plan"
+    else:
+        value, source = (manual if manual is not None else NOTGROSCHEN_TARGET), "manual"
+    return {"value": value, "source": source, "override": override, "manual": manual, "plan": plan}
+
+
 def get_reserve_target() -> float:
-    """Notgroschen reserve target — ``NOTGROSCHEN_TARGET`` unless overridden via
-    :func:`set_reserve_target` (Cash Flow Overview tab's "Set target" editor)."""
-    return _load_json(CASHFLOW_RESERVE_TARGET_FILE).get("target", NOTGROSCHEN_TARGET)
+    """Notgroschen reserve target — from the published plan unless overridden
+    (Cash Flow page switch / "Set target" editor), else ``NOTGROSCHEN_TARGET``."""
+    return reserve_target_info()["value"]
 
 
 def set_reserve_target(value: float) -> None:
-    _save_json(CASHFLOW_RESERVE_TARGET_FILE, {"target": value})
-    logger.info("Reserve target set to %.2f", value)
+    """Store a manual reserve target; this switches the override on."""
+    data = _load_json(CASHFLOW_RESERVE_TARGET_FILE)
+    data.update(target=value, override=True)
+    _save_json(CASHFLOW_RESERVE_TARGET_FILE, data)
+    logger.info("Reserve target set to %.2f (manual override)", value)
+
+
+def set_reserve_override(on: bool, value: Optional[float] = None) -> dict:
+    """Switch the reserve-target override on/off; off goes back to the plan value."""
+    data = _load_json(CASHFLOW_RESERVE_TARGET_FILE)
+    data["override"] = bool(on)
+    if value is not None:
+        data["target"] = value
+    _save_json(CASHFLOW_RESERVE_TARGET_FILE, data)
+    return reserve_target_info()
 
 
 def reserve_status(month: str) -> dict:
@@ -362,17 +407,47 @@ def reserve_status(month: str) -> dict:
 
 # --- Savings goal -------------------------------------------------------------
 
+def savings_goal_info() -> dict:
+    """Monthly saving goal with its source: the plan (default) or the manual override.
+
+    File format: ``{"monthly_savings_goal": <manual value>, "override": true|false}``.
+    """
+    data = _load_json(CASHFLOW_GOAL_FILE)
+    manual = data.get("monthly_savings_goal")
+    plan = _plan_number("saving_goal")
+    override = bool(data.get("override"))
+    if not override and plan is not None:
+        value, source = plan, "plan"
+    else:
+        value, source = manual, "manual"
+    return {"value": value, "source": source, "override": override, "manual": manual, "plan": plan}
+
+
 def get_savings_goal() -> Optional[float]:
-    return _load_json(CASHFLOW_GOAL_FILE).get("monthly_savings_goal")
+    return savings_goal_info()["value"]
 
 
 def set_savings_goal(value: Optional[float]) -> None:
+    """Store a manual saving goal (switches the override on); ``None`` clears it and
+    goes back to the plan value."""
     data = _load_json(CASHFLOW_GOAL_FILE)
     if value is None:
         data.pop("monthly_savings_goal", None)
+        data["override"] = False
     else:
         data["monthly_savings_goal"] = value
+        data["override"] = True
     _save_json(CASHFLOW_GOAL_FILE, data)
+
+
+def set_savings_override(on: bool, value: Optional[float] = None) -> dict:
+    """Switch the saving-goal override on/off; off goes back to the plan value."""
+    data = _load_json(CASHFLOW_GOAL_FILE)
+    data["override"] = bool(on)
+    if value is not None:
+        data["monthly_savings_goal"] = value
+    _save_json(CASHFLOW_GOAL_FILE, data)
+    return savings_goal_info()
 
 
 def goal_progress(month: str) -> dict:

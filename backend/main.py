@@ -40,6 +40,7 @@ from modules.briefings import weekly
 from modules.captures import watcher as capture_watcher
 from modules.finance import snapshot_scheduler
 from modules.todos import reminders as todo_reminders
+from backend.api import lifeplan as lifeplan_api
 from modules.time import store as time_store
 
 
@@ -54,6 +55,8 @@ async def lifespan(_app: FastAPI):
       new iOS-Shortcut captures into the captures DB.
     - Daily snapshot (Phase G): writes the net-worth + per-position rows ~18:00.
     - To-do reminders (Nov 2026): 18:00 push digest of due to-dos via ntfy.
+    - Lebensplan monthly check (Dec 2026): once a month from the 1st (history,
+      free-age trend, auto to-do after 3 months over the plan budget).
     Folding the capture/snapshot jobs in here means "dashboard running = the
     capture loop and daily snapshot run" — no separate Windows scheduled tasks.
     """
@@ -67,6 +70,7 @@ async def lifespan(_app: FastAPI):
         asyncio.create_task(capture_watcher.scheduler_loop()),
         asyncio.create_task(snapshot_scheduler.scheduler_loop()),
         asyncio.create_task(todo_reminders.scheduler_loop()),
+        asyncio.create_task(lifeplan_api.check_scheduler_loop()),
     ]
     yield
     for t in tasks:

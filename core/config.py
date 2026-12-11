@@ -58,6 +58,14 @@ LIFEPLAN_PAGES_DIR = Path(os.getenv(
 # Focus header on /today (1-3 statements David picks, linked to life-plan pages).
 FOCUS_FILE = Path(os.getenv("FOCUS_FILE", str(LIFEPLAN_PAGES_DIR / "focus.json")))
 
+# Project groups on /projects (frontmatter `group` in each `_overview.md`), in
+# display order. Projects without a (known) group are shown last under "Other".
+PROJECT_GROUPS: tuple[str, ...] = ("Career", "Capital · Investments", "Capital · Business", "Life")
+PROJECT_GROUP_OTHER = "Other"
+
+# Ideas hub (/ideas): one folder per idea with a MASTER.md.
+IDEAS_PATH = PROJECTS_PATH / "8 - Ideas"
+
 # Due-date push reminders via ntfy (modules/todos/reminders.py). The topic name
 # is the only secret — anyone who knows it can read the pushes. Empty = off.
 NTFY_TOPIC = os.getenv("NTFY_TOPIC", "").strip()
@@ -271,6 +279,12 @@ CASHFLOW_TRANSACTIONS_FILE = DATA_DIR / "cashflow_transactions.jsonl"
 # balance — David reports the figure by hand (no automated bank feed yet),
 # replacing the old Excel Bank sheet's "Reserve Balance (€)" column.
 CASHFLOW_RESERVE_BALANCE_FILE = DATA_DIR / "cashflow_reserve_balance.json"
+# Lebensplan v3: published targets of the saved base + dated history (one JSON per line)
+LIFEPLAN_TARGETS_FILE = Path(os.getenv("LIFEPLAN_TARGETS_FILE", str(DATA_DIR / "lifeplan_targets.json")))
+LIFEPLAN_TARGETS_HISTORY = Path(os.getenv("LIFEPLAN_TARGETS_HISTORY",
+                                          str(DATA_DIR / "lifeplan_targets_history.jsonl")))
+# Lebensplan v3 monthly check (1st of each month): free age, dream age, net worth vs plan.
+LIFEPLAN_CHECK_HISTORY = Path(os.getenv("LIFEPLAN_CHECK_HISTORY", str(DATA_DIR / "lifeplan_check_history.jsonl")))
 CASHFLOW_GOAL_FILE = DATA_DIR / "cashflow_goal.json"          # {"monthly_savings_goal": float}
 CASHFLOW_BUDGET_FILE = DATA_DIR / "cashflow_budget.json"      # {category: target_amount}
 # Persisted override for the Notgroschen reserve target (default NOTGROSCHEN_TARGET

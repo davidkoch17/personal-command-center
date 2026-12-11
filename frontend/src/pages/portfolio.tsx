@@ -9,6 +9,7 @@ import { CapturesTab } from "@/components/portfolio/captures-tab"
 import { ResearchTab } from "@/components/portfolio/research-tab"
 import { SingleStockTab } from "@/components/portfolio/single-stock-tab"
 import { BenchmarksTab } from "@/components/portfolio/benchmarks-tab"
+import { PortfolioPlanPanel } from "@/components/lifeplan/link/plan-link"
 
 // "portfolio" (Chunk 2) is first — David's main portfolio dashboard, and the
 // default tab (Chunk 9.8: Overview was removed — its wealth-focused purpose
@@ -60,7 +61,14 @@ export function Portfolio() {
           <TabsTrigger value="benchmarks">benchmarks</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="portfolio">{tab === "portfolio" && <PortfolioTab />}</TabsContent>
+        <TabsContent value="portfolio">
+          {tab === "portfolio" && (
+            <div className="space-y-5">
+              <PortfolioPlanPanel />
+              <PortfolioTab />
+            </div>
+          )}
+        </TabsContent>
         <TabsContent value="holdings">{tab === "holdings" && <HoldingsTab />}</TabsContent>
         <TabsContent value="watchlist">{tab === "watchlist" && <WatchlistTab />}</TabsContent>
         <TabsContent value="captures">{tab === "captures" && <CapturesTab />}</TabsContent>

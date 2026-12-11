@@ -53,7 +53,22 @@ DEFAULT_INPUTS: dict[str, Any] = {
         "buy": copy.deepcopy(TIMELINE_DEFAULTS["buy"]),
         # partner income; stop_age None = same as end_age
         "partner": copy.deepcopy(PARTNER_DEFAULTS),
+        # v3: stop working when the goal level is reached, not before min_age
+        # (rule "fixed" = after end_age, the v2 behaviour)
+        "stop": {"rule": "goal", "goal": "free", "min_age": 45},
+        # v3: auto rule for every item except the house (house = house test):
+        # "free" = buy only once free, "affordable" = buy when affordable
+        "auto_rule": "free",
+        # v3: per item {on, price, financing (cash|mortgage), own_pct, rate, repay,
+        # running, depr}; ages stay in purchase_ages
+        "purchase_edits": {},
+        # v3: custom purchases [{key, label, price, financing, own_pct, rate, repay, running, depr, on}]
+        "custom_purchases": [],
     },
+    # v3 "Your targets": main goal and age (saved with the base)
+    "targets": {"goal": "free", "age": 40},
+    # v3 confidence tags per input key: known | estimate | guess (missing = default)
+    "confidence": {},
     "paths": {"creep": 30, "london_extra": 18000, "carry_tax": 28.5, "stops": {}},
     "founder": {"creep": 30, "exit_tax": 28.5, "after_salary": 150000, "ib_top": "dir",
                 "stop_when_free": False, "routes": None},
@@ -164,6 +179,16 @@ def save_decisions(path: Path, decisions: list[dict[str, Any]]) -> list[dict[str
     _write(path, raw)
     logger.info("lifeplan v2 decisions saved (%d)", len(raw["decisions"]))
     return raw["decisions"]
+
+
+def save_next3(path: Path, state: dict[str, Any]) -> dict[str, Any]:
+    """Store the "Next 3 years" goal state ``{goal id: {text?, done?, hidden?}}`` plus
+    ``custom`` goals (merged over the stored state, unknown keys kept)."""
+    raw = _read_raw(path)
+    raw["next3"] = deep_merge(raw.get("next3") or {}, state)
+    _write(path, raw)
+    logger.info("lifeplan v2 next-3-years state saved")
+    return raw["next3"]
 
 
 def diff(base: dict[str, Any], full: dict[str, Any]) -> dict[str, Any]:

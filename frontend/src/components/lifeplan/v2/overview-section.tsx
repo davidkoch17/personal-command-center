@@ -419,7 +419,7 @@ const OUT_LABEL: Record<string, string> = {
   children: "Children",
 }
 
-function YearTable({ rows }: { rows: TimelineRow[] }) {
+export function YearTable({ rows }: { rows: TimelineRow[] }) {
   const [open, setOpen] = useState<number | null>(null)
   const head = ["Age", "Year", "Title", "Gross", "Net", "Partner", "Other income", "Spending", "Purchases", "Liquid", "Net worth", "Note"]
   return (

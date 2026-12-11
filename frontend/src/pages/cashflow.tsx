@@ -8,6 +8,7 @@ import { ReserveTab } from "@/components/cashflow/reserve-tab"
 import { BudgetTab } from "@/components/cashflow/budget-tab"
 import { ForecastTab } from "@/components/cashflow/forecast-tab"
 import { useCashflowNeedsReview } from "@/hooks/useCashflow"
+import { PlanBudgetPanel } from "@/components/lifeplan/link/plan-link"
 
 const TABS = ["overview", "spending", "transactions", "reserve", "budget", "forecast"] as const
 type Tab = (typeof TABS)[number]
@@ -35,6 +36,7 @@ export function CashFlow() {
         <h1 className="page-title">cash flow</h1>
       </div>
 
+      <PlanBudgetPanel />
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="overview">

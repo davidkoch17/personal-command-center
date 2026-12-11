@@ -84,3 +84,34 @@ def live_today(today: Optional[date] = None, buffer_target: float = 4500) -> dic
         "buffer_target": buffer_target,
         "buffer_pct": cash / buffer_target if cash is not None and buffer_target else None,
     }
+
+
+def ledger_months(n: int = 6, today: Optional[date] = None) -> list[dict[str, Any]]:
+    """Last ``n`` full months from the ledger: income, spending, saving (oldest first)."""
+    today = today or date.today()
+    have = set(cashflow.available_months())
+    out = []
+    for m in full_months_before(today, n):
+        if m not in have:
+            continue
+        s = cashflow.monthly_summary(m)
+        out.append({"month": m, "income": s["income_total"], "spending": s["expenses_total"], "saving": s["net"]})
+    return out
+
+
+def networth_series(path: Path = NETWORTH_DAILY_CSV) -> list[dict[str, Any]]:
+    """Month-end net worth from the daily CSV (last value per month), oldest first."""
+    if not path.exists():
+        return []
+    by_month: dict[str, dict[str, Any]] = {}
+    with path.open(encoding="utf-8", newline="") as fh:
+        for r in csv.DictReader(fh):
+            if not r.get("net_worth_eur") or not r.get("date"):
+                continue
+            m = r["date"][:7]
+            if m not in by_month or r["date"] >= by_month[m]["date"]:
+                try:
+                    by_month[m] = {"date": r["date"], "month": m, "net_worth": float(r["net_worth_eur"])}
+                except ValueError:
+                    continue
+    return [by_month[m] for m in sorted(by_month)]

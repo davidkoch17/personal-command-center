@@ -15,6 +15,7 @@ import { AttentionBadges } from "@/components/projects/overview-bits"
 import { useHandoverInbox } from "@/hooks/useHandover"
 import { TodayTimePanel } from "@/components/time/today-time-panel"
 import { FocusHeader } from "@/components/today/focus-header"
+import { LifePlanCard } from "@/components/lifeplan/link/plan-link"
 import { cn, formatCurrency } from "@/lib/utils"
 
 /** How far ahead "coming up" looks. */
@@ -260,6 +261,8 @@ export function Today() {
       </div>
 
       <TodayTimePanel />
+
+      <LifePlanCard />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Panel

@@ -283,6 +283,11 @@ export interface TimelineRow {
   purchases_out?: number
   /** portfolio needed to be free at the spending then (dashed "free" line) */
   free_need?: number
+  /** v3: portfolio needed to be free at the life then (spending without loan payments, plus the debt) */
+  free_need_life?: number | null
+  working?: boolean
+  loan_payment?: number
+  lifestyle?: number
   flows?: { in: Record<string, number>; out: Record<string, number> }
 }
 
@@ -393,6 +398,7 @@ export interface V2Result {
   }
   levers: { current: Loose; rows: LeverRow[] } | null
   overview: V2Overview
+  plan: V3Plan
 }
 
 export interface V2Catalog {
@@ -409,6 +415,8 @@ export interface V2Base {
   catalog: V2Catalog
   pages: Record<string, string>
   file: string
+  actual: { date: string; month: string; net_worth: number }[]
+  next3_state: Loose
 }
 
 const V2_KEY = ["lifeplan", "v2"]
@@ -442,6 +450,238 @@ export function useSaveDecisions() {
   return useMutation({
     mutationFn: (decisions: Decision[]) =>
       api.put<{ decisions: Decision[] }>("/api/lifeplan/v2/decisions", { decisions }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: V2_KEY }),
+  })
+}
+
+// --- v3 (modules/lifeplan/plan_v3.py, solve.py, diagnostics.py, targets.py) --------
+
+export type GoalKey = "safety" | "free" | "home" | "dream"
+
+export interface LadderLevel {
+  key: GoalKey
+  label: string
+  need: number
+  age: number | null
+  note: string
+  progress: number
+  gap?: number
+  cash?: boolean
+}
+
+export interface YearsEffect {
+  years: number | null
+  bar: number
+  text: string
+  never: boolean
+  label: string
+  level?: string
+}
+
+export interface TornadoRow {
+  key: string
+  label: string
+  a: YearsEffect
+  b: YearsEffect
+  size: number
+}
+
+export interface CostText {
+  years: number | null
+  text: string
+}
+
+export interface PurchaseCost {
+  key: string
+  cost_free: CostText
+  cost_dream: CostText
+  move: null | { age: number; free: number | null; dream: number | null; cost_free: CostText; d_free: YearsEffect }
+}
+
+export interface KeyIssue {
+  key: string
+  severity: "red" | "amber"
+  title: string
+  why: string
+  fix: string
+  effect: number
+}
+
+export interface Sensitivity {
+  key: string
+  card: string
+  label: string
+  confidence: "known" | "estimate" | "guess" | "your choice"
+  default_confidence: string
+  effects: YearsEffect[]
+  size: number
+}
+
+export interface TargetPeriod {
+  label: string
+  from: number
+  to: number
+  gross: { min: number; max: number }
+  net: { min: number; max: number }
+  spend_month: { min: number; max: number }
+  save_month: { min: number; max: number }
+  save_year: { min: number; max: number }
+  rate: { min: number; max: number } | null
+  net_worth_end: number
+  working: boolean
+  purchases: string[]
+}
+
+export interface TargetMonth {
+  month: string
+  label: string
+  age: number
+  net_worth: number
+  saving: number
+  spending_budget: number
+  etf: number
+  cash_target: number
+  buffer_target: number
+  income: number
+  salary: number
+  bonus: number
+  bonus_month: boolean
+}
+
+export interface Targets {
+  goal: GoalKey
+  goal_label: string
+  age: number
+  plan_age: number | null
+  reached: boolean
+  fix: null | { kind: string; label: string; value: number; text: string }
+  no_fix?: boolean
+  fixed_age: number | null
+  this_year: { year: number; gross: number; net: number; save_month: number; spend_month: number; net_worth_dec: number }
+  periods: TargetPeriod[]
+  monthly: TargetMonth[]
+  ladder: Record<GoalKey, number | null>
+  free_age: number | null
+  end_age: number | null
+  start?: { net_worth: number; cash: number; etf: number }
+}
+
+export interface PublishedTargets extends Targets {
+  published: string
+  source: string
+  plan: {
+    ladder: Record<GoalKey, number | null>
+    ladder_need: Record<GoalKey, number>
+    free_age: number | null
+    dream_age: number | null
+    home_age: number | null
+    end_age: number | null
+    dream_total: number
+    free_line: number
+    path: { age: number; year: number; net_worth: number; liquid: number }[]
+  }
+  saving_goal: number
+  reserve_target: number
+  etf_month: number | null
+}
+
+export interface OnTrackChip {
+  key: "net_worth" | "saving" | "spending"
+  tone: "green" | "amber" | "red"
+  text: string
+  actual: number
+  plan: number
+  diff?: number
+}
+
+export interface Next3Goal {
+  id: string
+  text: string
+  done: boolean
+  auto: string | null
+  auto_done: boolean | null
+  custom?: boolean
+  edited?: boolean
+}
+
+export interface V3Plan {
+  ladder: LadderLevel[]
+  totals: { total: number; one_off: number; portfolio: number; reserve: number; liquid_needed: number }
+  kpis: {
+    dream_total: number
+    dream_age: number | null
+    dream_gap: number
+    free_age: number | null
+    home_age: number | null
+    home_price: number
+    home_own_pct: number | null
+    m1_age: number | null
+    nw40: number | null
+    nw50: number | null
+    end_age: number | null
+  }
+  end_age: number | null
+  stop: { rule: "fixed" | "goal"; goal: string; min_age: number }
+  auto_rule: string
+  purchase_items: Loose[]
+  verdict: string
+  level?: GoalKey
+  level_label?: string
+  tornado?: TornadoRow[]
+  purchase_costs?: PurchaseCost[]
+  sensitivity?: Sensitivity[]
+  worth_finding_out?: Sensitivity[]
+  card_lines?: Record<string, (YearsEffect & { input: string })[]>
+  md_chance?: number
+  issues?: { issues: KeyIssue[]; total: number; summary: string | null }
+  targets?: Targets
+  next3?: { years: { year: number; age: number; goals: Next3Goal[] }[]; later: Decision[] }
+  on_track?: { chips: OnTrackChip[]; saving_target: number | null; spending_budget: number | null } | null
+}
+
+export interface SolveAnswer {
+  key: "spend_cap" | "extra_save" | "income" | "stop_age"
+  value: number | null
+  plan?: number
+  text: string
+}
+
+export interface SolveResult {
+  goal: GoalKey
+  goal_label: string
+  age: number
+  plan_age: number | null
+  reached: boolean
+  answers: SolveAnswer[]
+}
+
+/** "What does it take?" for the sandbox inputs. */
+export function solvePlan(inputs: unknown, v2: V2Inputs, goal: GoalKey, age: number) {
+  return api.post<SolveResult>("/api/lifeplan/v2/solve", { inputs, v2, goal, age })
+}
+
+/** Publish the targets of the saved base (after "Save as base"). */
+export function publishTargets() {
+  return api.post<PublishedTargets>("/api/lifeplan/targets/publish")
+}
+
+export const TARGETS_KEY = ["lifeplan", "targets"]
+
+/** Published targets of the saved base (used by the other dashboard pages). */
+export function useLifePlanTargets(enabled = true) {
+  return useQuery({
+    queryKey: TARGETS_KEY,
+    queryFn: () => api.get<PublishedTargets>("/api/lifeplan/targets"),
+    refetchOnWindowFocus: false,
+    staleTime: 5 * 60_000,
+    enabled,
+  })
+}
+
+export function useSaveNext3() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (state: Record<string, unknown>) => api.put<{ next3: Loose }>("/api/lifeplan/v2/next3", { state }),
     onSuccess: () => qc.invalidateQueries({ queryKey: V2_KEY }),
   })
 }

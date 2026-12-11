@@ -36,10 +36,22 @@ TIMELINE_DEFAULTS: dict[str, Any] = {
     "buy": {"on": False, "age": 39, "equity": 300000, "years": 8, "payout": 3_000_000, "ceo_salary": 150000},
     "car": {"on": False, "age": 26, "price": 25000},
     "house_price": 3_000_000, "dream": 16_400_000,
-    "purchases": {"on": False, "items": [], "rent_year": 0.0},
+    "purchases": {"on": False, "items": [], "rent_year": 0.0, "auto_rule": "free_spending"},
     # partner income (modules/lifeplan/partner.py); off unless switched on
     "partner": {**partner_mod.PARTNER_DEFAULTS, "on": False},
+    # v3: when work stops. "fixed" = after end_age; "goal" = after the year the goal
+    # level is reached (free / house / dream), not before min_age
+    "stop": {"rule": "fixed", "goal": "free", "min_age": 45},
+    # v3 solve hooks (all neutral by default)
+    "spend_cap": None,        # max lifestyle spending per month (today's money) ...
+    "cap_until": None,        # ... up to this age (None = always)
+    "extra_save": 0.0,        # extra saving per month on top of the plan
+    "income_scale": 1.0,      # David's gross pay (and carry) x this ...
+    "scale_from": 30,         # ... from this age
+    "safety": 104_500.0,      # safety level: cash buffer + EUR 100k (liquid money)
 }
+
+STOP_GOALS = {"free": "free", "home": "house", "dream": "dream", "safety": "safety"}
 
 MILESTONES: list[tuple[str, str]] = [
     ("k100", "EUR 100k"),
@@ -47,6 +59,8 @@ MILESTONES: list[tuple[str, str]] = [
     ("m1", "EUR 1m"),
     ("free_today", "Free at today's spending"),
     ("free_then", "Free at the spending you have then"),
+    ("free", "Free at the life you have then (incl. homes, cars, family)"),
+    ("safety", "Safety: cash buffer + EUR 100k"),
     ("free_partner", "Free while she keeps working"),
     ("house", "Grünwald house affordable (30% own money, mortgage under 40% of income)"),
     ("dream", "Dream target reached"),
@@ -145,30 +159,52 @@ def purchase_mode(it: dict[str, Any]) -> Any:
     return AUTO if mode == AUTO else int(mode)
 
 
-def _asset_year(age: int, owned: dict[str, int], items: dict[str, dict[str, Any]], debt: float,
-                pur: dict[str, Any], loan_pay_full: float) -> dict[str, float]:
-    """Cash out, running costs, asset values and mortgage for one year, given the buy ages."""
-    out = {"equity": 0.0, "running": 0.0, "car_running": 0.0, "house_running": 0.0, "real": 0.0,
-           "loan_payment": 0.0, "debt": debt, "rent_saved": 0.0}
+def _loan_terms(key: str, it: dict[str, Any], pur: dict[str, Any]) -> tuple[float, float]:
+    """(interest rate, repayment rate) of an item's loan, as fractions."""
+    rate = it.get("rate")
+    repay = it.get("repay")
+    return (pur.get("mortgage_rate", 0.042) if rate is None else float(rate),
+            pur.get("amortization", 0.02) if repay is None else float(repay))
+
+
+def _has_loan(key: str, it: dict[str, Any]) -> bool:
+    """Only the house carries its Excel loan; other items only with an explicit mortgage."""
+    return it.get("loan", 0) > 0 and (key == HOUSE_KEY or it.get("financing") == "mortgage")
+
+
+def _asset_year(age: int, owned: dict[str, int], items: dict[str, dict[str, Any]], debts: dict[str, float],
+                pur: dict[str, Any]) -> dict[str, Any]:
+    """Cash out, running costs, asset values and loans for one year, given the buy ages."""
+    out: dict[str, Any] = {"equity": 0.0, "running": 0.0, "car_running": 0.0, "house_running": 0.0,
+                           "real": 0.0, "loan_payment": 0.0, "debts": dict(debts), "rent_saved": 0.0}
     for key, bought in owned.items():
         it = items[key]
         if age == bought:
             out["equity"] += it["equity"]
-            if key == HOUSE_KEY:
-                out["debt"] += it["loan"]
+            if _has_loan(key, it):
+                out["debts"][key] = out["debts"].get(key, 0.0) + it["loan"]
         if age >= bought:
             out["running"] += it["running"]
             out["car_running" if "car" in key else "house_running"] += it["running"]
             out["real"] += it["value"] * max(0.0, 1 - it["depr"] * (age - bought))
-    if out["debt"] > 0:
-        rate = pur.get("mortgage_rate", 0.042)
-        out["loan_payment"] = min(loan_pay_full, out["debt"] * (1 + rate))
-        out["debt"] = max(0.0, out["debt"] * (1 + rate) - out["loan_payment"])
+    for key, debt in list(out["debts"].items()):
+        if debt <= 0:
+            continue
+        rate, repay = _loan_terms(key, items[key], pur)
+        pay = min(items[key]["loan"] * (rate + repay), debt * (1 + rate))
+        out["loan_payment"] += pay
+        out["debts"][key] = max(0.0, debt * (1 + rate) - pay)
+    out["debt"] = sum(out["debts"].values())
     if HOUSE_KEY in owned and age >= owned[HOUSE_KEY]:
         out["rent_saved"] = pur.get("rent_year", 0.0)
         out["running"] -= out["rent_saved"]
-        out["real"] -= out["debt"]
+    out["real"] -= out["debt"]
     return out
+
+
+def _stop_rule(p: dict[str, Any]) -> dict[str, Any]:
+    s = p.get("stop") or {}
+    return {"rule": s.get("rule", "fixed"), "goal": s.get("goal", "free"), "min_age": int(s.get("min_age", 45))}
 
 
 def simulate(p: dict[str, Any], excel: Optional[list[tuple[float, float]]] = None) -> dict[str, Any]:
@@ -176,14 +212,23 @@ def simulate(p: dict[str, Any], excel: Optional[list[tuple[float, float]]] = Non
 
     Purchases: each item is bought at its fixed age, or with mode ``auto``:
     the house in the first year the house test passes, every other item (in
-    :data:`AUTO_ORDER`, the Steinway not before the house) in the first year
-    in which liquid money after paying for it is still at least the portfolio
-    needed to be free at the spending then (row ``free_need``, the same
-    threshold as the ``free_then`` milestone).
+    :data:`AUTO_ORDER`, then custom items; the Steinway not before the house)
+    by ``auto_rule``: ``"free"`` (v3) once he is still free at the life then
+    (incl. the item's running cost) after paying for it; ``"free_spending"``
+    (v2, the default here) once liquid money after paying is still at least the
+    portfolio for the lifestyle spending then (row ``free_need``);
+    ``"affordable"`` once liquid money after paying stays above the safety level.
+
+    Work stops after ``end_age`` (``stop.rule == "fixed"``) or after the year the
+    ``stop.goal`` milestone is reached, not before ``stop.min_age`` (``"goal"``).
+    The result carries the effective ``end_age``.
     """
     p = with_defaults(p)
     c, side, buy, car, pur = p["career"], p["side"], p["buy"], p["car"], p["purchases"]
     pp = p["partner"] if (p.get("partner") or {}).get("on") else None
+    stop = _stop_rule(p)
+    goal_ms = STOP_GOALS.get(stop["goal"], "free")
+    stop_at: Optional[int] = int(p["end_age"]) if stop["rule"] == "fixed" else None
     liquid = float(p["nw0"])
     spend0 = p["spend0"] - p["cut"] * 12
     spend = spend0
@@ -194,20 +239,25 @@ def simulate(p: dict[str, Any], excel: Optional[list[tuple[float, float]]] = Non
     wr = p["wr"] / 100 * (1 - p["wtax"] / 100)
     mort = p["house_price"] * MORTGAGE_FACTOR
     items_on = pur.get("on")
-    item_list = pur.get("items", []) if items_on else []
+    item_list = [i for i in pur.get("items", []) if i.get("on", True)] if items_on else []
     items = {i["key"]: i for i in item_list}
     modes = {k: purchase_mode(i) for k, i in items.items()}
     house_item = items.get(HOUSE_KEY)
     rent_year = pur.get("rent_year", 0.0)
+    rule = pur.get("auto_rule") or "free_spending"
     owned: dict[str, int] = {}
-    debt = 0.0
-    loan_pay_full = (house_item["loan"] * (pur.get("mortgage_rate", 0.042) + pur.get("amortization", 0.02))
-                     if house_item else 0.0)
+    debts: dict[str, float] = {}
     dream_pf = p.get("dream_portfolio")
-    auto_chain = [k for k in AUTO_ORDER if k in items and modes[k] == AUTO]
+    chain_keys = list(AUTO_ORDER) + [k for k in items if k not in AUTO_ORDER and k != HOUSE_KEY]
+    auto_chain = [k for k in chain_keys if k in items and modes[k] == AUTO]
+    cap = p.get("spend_cap")
+    cap_until = p.get("cap_until")
+    scale, scale_from = float(p.get("income_scale") or 1.0), int(p.get("scale_from") or 0)
+    extra = float(p.get("extra_save") or 0.0) * 12
     for age in range(START_AGE, END_AGE + 1):
         g, title, hours, loc, notes = 0.0, "", 0, "de", []
-        working = age <= p["end_age"]
+        working = stop_at is None or age <= stop_at
+        end_now = stop_at if stop_at is not None else END_AGE
         own = buy["on"] and buy["age"] <= age < buy["age"] + buy["years"]
         if working:
             if own:
@@ -215,8 +265,10 @@ def simulate(p: dict[str, Any], excel: Optional[list[tuple[float, float]]] = Non
             else:
                 cy = _career_year(age, p, excel)
                 g, title, hours, loc = cy["gross"], cy["title"], cy["hours"], cy["loc"]
+                f = scale if age >= scale_from else 1.0
+                g *= f
                 if cy["carry"]:
-                    carry_q.append((age + int(c["carry_delay"]), cy["carry"] * c["carry_cut"] / 100))
+                    carry_q.append((age + int(c["carry_delay"]), cy["carry"] * f * c["carry_cut"] / 100))
         salary_net = tax.net(g, loc)
         carry = sum(x for a, x in carry_q if a == age) * (1 - tax.carry_tax(loc))
         side_net = 0.0
@@ -239,29 +291,40 @@ def simulate(p: dict[str, Any], excel: Optional[list[tuple[float, float]]] = Non
             cash_out += car["price"]
             notes.append("car")
         liquid -= cash_out
-        py = partner_mod.partner_year(age, pp, g, loc, working, p["end_age"])
+        py = partner_mod.partner_year(age, pp, g, loc, working, end_now)
         if py["note"]:
             notes.append(py["note"])
-        inc = salary_net + carry + side_net + other + py["income"]
+        inc = salary_net + carry + side_net + other + py["income"] + extra
         if base is None:
             base = salary_net
         if g:
             spend = max(spend, spend0 + max(0.0, salary_net - base) * p["creep"] / 100)
+        spend_used = spend
+        if cap is not None and (cap_until is None or age <= cap_until):
+            spend_used = min(spend, float(cap) * 12)
         loc_extra = LOCATIONS[loc]["extra"] if working and not own else 0.0
-        sp = spend + loc_extra
+        sp = spend_used + loc_extra
 
         # purchases: fixed ages first, then the auto rules
         for k, m in modes.items():
             if m != AUTO and m == age and k not in owned:
                 owned[k] = age
 
-        free_need = (spend + py["cost"]) / wr if wr else float("inf")
+        free_need = (spend_used + py["cost"]) / wr if wr else float("inf")
+        afford_need = float(p.get("safety") or 0.0)
 
         def trial(own_set: dict[str, int]) -> float:
             """Liquid money at the end of this year with these purchases."""
-            ay = _asset_year(age, own_set, items, debt, pur, loan_pay_full)
+            ay = _asset_year(age, own_set, items, debts, pur)
             total = sp + ay["running"] + ay["loan_payment"] + py["spending"]
             return (liquid - ay["equity"]) * (1 + p["ret"] / 100) + inc - total
+
+        def free_after(own_set: dict[str, int]) -> bool:
+            """Still free at the life then (incl. the item's running cost) after buying."""
+            ay = _asset_year(age, own_set, items, debts, pur)
+            total = sp + ay["running"] + ay["loan_payment"] + py["spending"]
+            end = (liquid - ay["equity"]) * (1 + p["ret"] / 100) + inc - total
+            return (end - ay["debt"]) * wr >= total - ay["loan_payment"]
 
         if house_item and modes[HOUSE_KEY] == AUTO and HOUSE_KEY not in owned:
             end_pre = trial(owned)
@@ -274,7 +337,14 @@ def simulate(p: dict[str, Any], excel: Optional[list[tuple[float, float]]] = Non
                 break
             if k == "steinway" and house_item and HOUSE_KEY not in owned:
                 break
-            if trial({**owned, k: age}) >= free_need:
+            trial_set = {**owned, k: age}
+            if rule == "affordable":
+                ok = trial(trial_set) >= afford_need
+            elif rule == "free_spending":       # v2 rule: free at the lifestyle spending then
+                ok = trial(trial_set) >= free_need
+            else:                               # v3 "only once free": free at the life then
+                ok = free_after(trial_set)
+            if ok:
                 owned[k] = age
             else:
                 break
@@ -282,7 +352,8 @@ def simulate(p: dict[str, Any], excel: Optional[list[tuple[float, float]]] = Non
             if a == age:
                 notes.append(f"buy {items[k]['label']}")
 
-        ay = _asset_year(age, owned, items, debt, pur, loan_pay_full)
+        ay = _asset_year(age, owned, items, debts, pur)
+        debts = ay["debts"]
         debt = ay["debt"]
         liquid -= ay["equity"]
         sp_total = sp + ay["running"] + ay["loan_payment"] + py["spending"]
@@ -298,39 +369,55 @@ def simulate(p: dict[str, Any], excel: Optional[list[tuple[float, float]]] = Non
         chk("k100", nw >= 1e5)
         chk("k500", nw >= 5e5)
         chk("m1", nw >= 1e6)
+        chk("safety", liquid >= afford_need)
         chk("free_today", liquid * wr >= household0)
-        chk("free_then", liquid * wr >= spend + py["cost"])
+        chk("free_then", liquid * wr >= spend_used + py["cost"])
+        life = sp_total - ay["loan_payment"]      # the life then, without paying off loans
+        chk("free", (liquid - debt) * wr >= life)
         if pp:
             chk("free_partner", liquid * wr >= household0 - py["income"])
         if house_item:   # purchases on: the house milestone is the age it is bought
             chk("house", HOUSE_KEY in owned)
-        else:
+        elif not items_on or HOUSE_KEY not in {i["key"] for i in pur.get("items", [])}:
             chk("house", liquid >= p["house_price"] * HOUSE_EQUITY_SHARE and inc * HOUSE_PAYMENT_MAX >= mort)
         if items_on and dream_pf is not None:
             chk("dream", all(k in owned for k in items) and liquid >= dream_pf)
         else:
             chk("dream", nw >= p["dream"])
+        if stop_at is None and age >= stop["min_age"]:
+            now = {"free": (liquid - debt) * wr >= life, "house": HOUSE_KEY in owned,
+                   "safety": liquid >= afford_need,
+                   "dream": (all(k in owned for k in items) and liquid >= dream_pf)
+                   if items_on and dream_pf is not None else nw >= p["dream"]}
+            if now.get(goal_ms, False):     # the goal holds this year (not just once before)
+                stop_at = age
         rent_now = rent_year if ay["rent_saved"] == 0 else 0.0
         flows = {
             "in": {"salary": salary_net, "carry": carry, "side": side_net, "partner": py["net"],
                    "child_benefit": py["child_benefit"], "sales": other},
-            "out": {"base": spend0 - rent_year if items_on else spend0, "creep": spend - spend0,
+            "out": {"base": spend0 - rent_year if items_on else spend0, "creep": spend_used - spend0,
                     "location": loc_extra,
                     "housing": (rent_now + ay["house_running"] + ay["loan_payment"]) if items_on else 0.0,
                     "cars": ay["car_running"], "children": py["spending"] - py["cost"],
                     "partner": py["cost"], "purchases": ay["equity"] + cash_out},
         }
+        if extra:
+            flows["in"]["extra"] = extra
         rows.append({"age": age, "year": BIRTH_YEAR + age, "title": title, "gross": g, "salary_net": salary_net,
                      "carry": carry, "side": side_net, "other": other, "income": inc,
                      "partner_gross": py["gross"], "partner_net": py["income"], "spending": sp_total,
                      "loc_extra": loc_extra, "loc": loc, "liquid": liquid, "real_assets": real, "net_worth": nw,
-                     "debt": debt, "purchases_out": ay["equity"] + cash_out, "free_need": free_need,
+                     "debt": debt, "loan_payment": ay["loan_payment"], "purchases_out": ay["equity"] + cash_out,
+                     "free_need": free_need, "free_need_life": (life / wr + debt) if wr else None,
+                     "working": working, "lifestyle": spend_used,
                      "hours": hours, "warning": "Liquid money negative" if liquid < 0 else "",
                      "note": ", ".join(notes), "flows": flows})
     plan = [{"key": k, "label": items[k]["label"], "mode": modes[k], "age": owned.get(k),
              "price": items[k].get("price", items[k]["value"]), "equity": items[k]["equity"],
-             "value": items[k]["value"], "running": items[k]["running"]} for k in items]
-    return {"rows": rows, "milestones": ms, "purchases": plan}
+             "loan": items[k].get("loan", 0.0), "value": items[k]["value"], "running": items[k]["running"],
+             "depr": items[k].get("depr", 0.0), "custom": bool(items[k].get("custom"))} for k in items]
+    return {"rows": rows, "milestones": ms, "purchases": plan,
+            "end_age": stop_at if stop_at is not None else END_AGE}
 
 
 def net_worth_at(res: dict[str, Any], age: int) -> Optional[float]:

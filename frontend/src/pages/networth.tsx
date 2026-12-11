@@ -7,6 +7,7 @@ import { NetworthTrendChart } from "@/components/networth/networth-trend"
 import { MilestoneTracker } from "@/components/networth/milestone-tracker"
 import { AccountsHierarchy } from "@/components/networth/accounts-hierarchy"
 import { useNetworthSnapshot, type NetworthPeriod } from "@/hooks/useNetworth"
+import { NetworthPlanPanel } from "@/components/lifeplan/link/plan-link"
 
 /**
  * Net Worth pillar (Chunk 9.7) — 4th sidebar pillar, a full page (not a tab)
@@ -53,6 +54,7 @@ export function Networth() {
         <NetworthTrendChart trend={trend} period={period} onPeriodChange={setPeriod} />
       </Panel>
 
+      <NetworthPlanPanel />
       <Panel title="milestone">
         <MilestoneTracker milestone={milestone} />
       </Panel>

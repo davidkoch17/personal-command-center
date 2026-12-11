@@ -190,8 +190,14 @@ def test_compute_v2_passes_partner():
 
 
 # --------------------------------------------------------------------------- purchases (Overview brief)
+# v2 golden values were taken with "stop working at a fixed 55" and the v2 auto rule
+# (free at the lifestyle spending then); v3 changed both defaults, so the v2 golden
+# tests pin the old rules explicitly.
+V2_RULE = {"live": False, "plan": {"stop": {"rule": "fixed"}, "auto_rule": "free_spending"}}
+
+
 def _v2(extra: dict | None = None, levers_on: bool = False) -> dict:
-    return compute_v2(LifePlanInputs(), v2_store.deep_merge({"live": False}, extra or {}), None,
+    return compute_v2(LifePlanInputs(), v2_store.deep_merge(V2_RULE, extra or {}), None,
                       with_levers=levers_on)
 
 
@@ -424,6 +430,11 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(api, "LIFEPLAN_V2_FILE", tmp_path / "lifeplan_v2.json")
     monkeypatch.setattr(api, "_base", lambda: LifePlanInputs())
     monkeypatch.setattr(api, "_live", lambda buffer_target: None)
+    # v3: published targets + ledger never touch the real files in tests
+    monkeypatch.setattr(api, "LIFEPLAN_TARGETS_FILE", tmp_path / "lifeplan_targets.json")
+    monkeypatch.setattr(api, "LIFEPLAN_TARGETS_HISTORY", tmp_path / "lifeplan_targets_history.jsonl")
+    monkeypatch.setattr(api, "ledger_months", lambda n=6: [])
+    monkeypatch.setattr(api, "_LEDGER_CACHE", {})
     from fastapi import FastAPI
     app = FastAPI()
     app.include_router(api.router, prefix="/api/lifeplan")
