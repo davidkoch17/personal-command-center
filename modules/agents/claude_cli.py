@@ -35,7 +35,11 @@ def _resolve_claude() -> str:
 
 
 def run_claude(
-    prompt: str, timeout: int = 600, allowed_tools: list[str] | None = None
+    prompt: str,
+    timeout: int = 600,
+    allowed_tools: list[str] | None = None,
+    add_dirs: list[str] | None = None,
+    cwd: str | None = None,
 ) -> str:
     """Run a prompt via Claude Code headless mode. Returns stdout.
 
@@ -44,12 +48,15 @@ def run_claude(
     pre-allowed is silently denied — which is how validator stages ended up
     producing training-knowledge-only output. Callers that need web research
     must pass the tools explicitly; the default (None) keeps the conservative
-    no-extra-tools behavior for briefings/voice.
+    no-extra-tools behavior for briefings/voice. ``add_dirs`` grants tool access
+    to extra folders (``--add-dir``); ``cwd`` is the working directory of the run.
     """
     exe = _resolve_claude()
     cmd = [exe, "-p"]
     if allowed_tools:
         cmd += ["--allowed-tools", ",".join(allowed_tools)]
+    for d in add_dirs or []:
+        cmd += ["--add-dir", d]
     logger.info(
         "Running claude -p (prompt %d chars, timeout %ds, allowed_tools=%s)",
         len(prompt), timeout, ",".join(allowed_tools) if allowed_tools else "-",
@@ -61,6 +68,7 @@ def run_claude(
         text=True,
         timeout=timeout,
         encoding="utf-8",
+        cwd=cwd,
     )
     if result.returncode != 0:
         raise RuntimeError(_failure_message(result))

@@ -1,10 +1,12 @@
 import { useState } from "react"
-import { AlertTriangle, ArrowUpRight, RefreshCw } from "lucide-react"
+import { AlertTriangle, ArrowUpRight, ChevronDown, ChevronRight, Loader2, RefreshCw, Sparkles } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { InlineMd } from "@/components/ui/inline-markdown"
 import { StatusDot } from "@/components/ui/status-dot"
 import { ddmm } from "@/hooks/useProjectOverview"
 import { openKnowledgeWindow, useProjectKnowledge } from "@/hooks/useProjectKnowledge"
+import { useKnowledgePending, useStartKnowledgeUpdate } from "@/hooks/useKnowledgeUpdate"
+import { openInOs } from "@/lib/open-in-os"
 import type { KnowledgeGraphNode, ProjectKnowledge } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { KnowledgeProvider, TopicLink, useKnowledge } from "./knowledge-context"
@@ -139,6 +141,76 @@ function KnowledgeHeader({ projectId }: { projectId: string }) {
           <RefreshCw className={cn("h-3.5 w-3.5", isFetching && "animate-spin")} />
         </button>
       </div>
+      <PendingSources projectId={projectId} />
+    </div>
+  )
+}
+
+/**
+ * "N new sources since DD.MM." (click = file list) + "Update knowledge", which
+ * starts a knowledge push in the background (or queues a to-do without claude).
+ * Hidden when nothing is new and no update is running.
+ */
+function PendingSources({ projectId }: { projectId: string }) {
+  const { data } = useKnowledgePending(projectId)
+  const start = useStartKnowledgeUpdate(projectId)
+  const [open, setOpen] = useState(false)
+  if (!data?.exists) return null
+  const n = data.total ?? data.files.length
+  const running = !!data.running
+  if (n === 0 && !running) return null
+  const Chevron = open ? ChevronDown : ChevronRight
+  return (
+    <div className="flex basis-full flex-col gap-2 sm:basis-auto">
+      <div className="flex flex-wrap items-center gap-3">
+        {n > 0 && (
+          <button
+            type="button"
+            onClick={() => setOpen((o) => !o)}
+            aria-expanded={open}
+            className="inline-flex items-center gap-1 text-xs text-text-secondary hover:text-text"
+          >
+            <Chevron className="h-3.5 w-3.5" />
+            {n} new {n === 1 ? "source" : "sources"}
+            {data.last_update ? ` since ${ddmm(data.last_update)}` : ""}
+          </button>
+        )}
+        {running ? (
+          <span className="inline-flex items-center gap-1.5 text-xs text-accent" title="see Background runs">
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            updating knowledge…
+          </span>
+        ) : (
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={start.isPending}
+            onClick={() => start.mutate()}
+            title="read the new sources and update the topic pages (background run)"
+          >
+            <Sparkles className="mr-1.5 h-3.5 w-3.5" />
+            Update knowledge
+          </Button>
+        )}
+      </div>
+      {open && n > 0 && (
+        <ul className="max-h-56 space-y-0.5 overflow-y-auto text-xs">
+          {data.files.map((f) => (
+            <li key={f.path} className="flex items-baseline gap-2">
+              <button
+                type="button"
+                onClick={() => void openInOs(f.path)}
+                className="min-w-0 truncate text-left text-text-secondary hover:text-accent hover:underline"
+                title={f.rel}
+              >
+                {f.rel}
+              </button>
+              <span className="ml-auto shrink-0 font-mono text-[11px] text-text-label">{ddmm(f.mtime.slice(0, 10))}</span>
+            </li>
+          ))}
+          {n > data.files.length && <li className="text-text-label">… and {n - data.files.length} more</li>}
+        </ul>
+      )}
     </div>
   )
 }

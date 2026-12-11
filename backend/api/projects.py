@@ -29,6 +29,7 @@ from core.config import PROJECT_INDEX_FILE, VAULT_PATH, get_logger
 from modules.agents import background
 from modules.captures import db as captures_db
 from modules.knowledge import store as knowledge_store
+from modules.knowledge import update as knowledge_update
 from modules.projects import agents, handover, overview, workspace
 from modules.todos import store as todo_store
 from modules.time import stats as time_stats
@@ -393,6 +394,34 @@ def project_knowledge(project_id: str) -> dict:
         return knowledge_store.read_knowledge(project_id)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
+
+
+@router.get("/{project_id}/knowledge/pending")
+def project_knowledge_pending(project_id: str) -> dict:
+    """Source files in the project newer than the last knowledge push
+    (``_changelog.md``): ``{exists, last_update, cutoff, files, total, running}``."""
+    try:
+        return knowledge_update.pending(project_id)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@router.post("/{project_id}/knowledge/update")
+def project_knowledge_update(project_id: str, dry_run: bool = False) -> dict:
+    """Start a knowledge push for the pending sources (background ``claude -p``).
+
+    ``?dry_run=1`` returns the prompt and file list without starting anything.
+    Without the claude CLI the push is queued as a to-do (``mode: "todo"``).
+    409 while a run is active for this project, 400 when nothing is new.
+    """
+    try:
+        return knowledge_update.start(project_id, dry_run=dry_run)
+    except knowledge_update.UpdateLocked as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @router.get("/{project_id}/knowledge/visual")

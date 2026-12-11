@@ -744,4 +744,5 @@ personal_command_center/
 
 ## Changelog
 
+- **2026-12-11** — "Update knowledge" button on the knowledge hubs (Equity Research, Learning): `GET /api/projects/{id}/knowledge/pending` lists project source files newer than the last push in `3 - Knowledge/_changelog.md`; `POST /api/projects/{id}/knowledge/update` (`?dry_run=1` = prompt + files only) starts a background `claude -p` knowledge push (`modules/knowledge/update.py`, lock `99 - System/.knowledge_update.lock`, one run per project) or, without the claude CLI, queues a to-do. UI in `knowledge-section.tsx` + `useKnowledgeUpdate.ts`; `run_claude` gained `add_dirs` / `cwd`.
 - **2026-12-11** — Roadmap steps can be ticked off on `/projects/<Nr>`: `PATCH /api/projects/{id}/roadmap/steps/{step_id}` sets one step's `status` / `status_note` in `99 - System/_roadmap.json` (backup to `!old/`, atomic, unknown fields kept) and syncs a linked `todo_id` to done/open; step icon in `roadmap-swimlane.tsx` is a toggle with a status menu.
