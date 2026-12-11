@@ -1021,3 +1021,150 @@ def reorder(items: list[dict[str, Any]], today: date | None = None) -> list[dict
         set_meta(str(i["id"]), status=i.get("status"), order=i.get("order"), today=today)
         for i in items
     ]
+
+
+# --------------------------------------------------------------------------- #
+# Roadmap steps (data contract A): the dashboard may set one step's status
+# --------------------------------------------------------------------------- #
+ROADMAP_OLD_DIR = "!old"
+_ROADMAP_WRITE_ATTEMPTS = 3
+
+
+def roadmap_path(project_id: str) -> Path:
+    """``_roadmap.json`` of a project (``99 - System/`` first, legacy top level second)."""
+    return system_file(project_dir(project_id), ROADMAP_NAME)
+
+
+def _json_style(raw: str) -> tuple[int, str, str]:
+    """``(indent, newline, trailing)`` of an existing JSON file, so a rewrite diffs minimally."""
+    newline = "\r\n" if "\r\n" in raw else "\n"
+    m = re.search(r"\n( +)\S", raw)
+    indent = len(m.group(1)) if m else 2
+    trailing = newline if raw.endswith(("\n", "\r")) else ""
+    return indent, newline, trailing
+
+
+def _roadmap_backup(path: Path, now: datetime) -> Path:
+    """Copy ``path`` to ``!old/_roadmap_<YYYY-MM-DD_HHMM>.json`` next to it (never overwrite one)."""
+    old_dir = path.parent / ROADMAP_OLD_DIR
+    old_dir.mkdir(exist_ok=True)
+    stem = f"{path.stem}_{now:%Y-%m-%d_%H%M}"
+    target = old_dir / f"{stem}{path.suffix}"
+    n = 2
+    while target.exists():
+        target = old_dir / f"{stem}-{n}{path.suffix}"
+        n += 1
+    shutil.copy2(path, target)
+    return target
+
+
+def _find_step(doc: dict[str, Any], step_id: str) -> dict[str, Any] | None:
+    """The raw step dict with this id in ``steps`` or ``alternative.steps``."""
+    pools = [doc.get("steps")]
+    alt = doc.get("alternative")
+    if isinstance(alt, dict):
+        pools.append(alt.get("steps"))
+    for pool in pools:
+        for st in pool if isinstance(pool, list) else []:
+            if isinstance(st, dict) and str(st.get("id")) == step_id:
+                return st
+    return None
+
+
+_UNSET: Any = object()
+
+
+def set_roadmap_step(
+    project_id: str,
+    step_id: str,
+    status: str,
+    status_note: Any = _UNSET,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Set one step's ``status`` (and ``status_note`` if given) in ``_roadmap.json``.
+
+    Re-reads the file, changes only that step (plus top-level ``updated``),
+    copies the old file to ``!old/`` first and replaces it atomically. Key order,
+    unknown fields and the file's indent / line endings are kept. An empty
+    ``status_note`` sets the field to ``null`` (only if it exists).
+
+    Raises ``FileNotFoundError`` (unknown project / no roadmap), ``KeyError``
+    (unknown step id) or ``OverviewError`` (bad status, invalid JSON).
+    """
+    if status not in ROADMAP_STEP_STATUSES:
+        raise OverviewError(
+            f"invalid status {status!r} (use one of: {', '.join(ROADMAP_STEP_STATUSES)})"
+        )
+    ts = now or datetime.now()
+    path = roadmap_path(project_id)
+    if not path.exists():
+        raise FileNotFoundError(f"project {project_id} has no {ROADMAP_NAME}")
+    with _WRITE_LOCK:
+        for attempt in range(1, _ROADMAP_WRITE_ATTEMPTS + 1):
+            raw = _read_text(path)
+            try:
+                doc = json.loads(raw)
+            except ValueError as exc:
+                raise OverviewError(f"{ROADMAP_NAME} is not valid JSON ({exc}) — fix the file first")
+            if not isinstance(doc, dict):
+                raise OverviewError(f"{ROADMAP_NAME}: expected a JSON object")
+            step = _find_step(doc, step_id)
+            if step is None:
+                raise KeyError(step_id)
+            previous = step.get("status")
+            step["status"] = status
+            if status_note is not _UNSET:
+                note = "" if status_note is None else str(status_note).strip()
+                if note:
+                    step["status_note"] = note
+                elif "status_note" in step:
+                    step["status_note"] = None
+            doc["updated"] = ts.date().isoformat()
+            indent, newline, trailing = _json_style(raw)
+            text = json.dumps(doc, ensure_ascii=False, indent=indent).replace("\n", newline) + trailing
+            if _read_text(path) != raw:
+                logger.warning("roadmap: %s changed during write (attempt %d) — re-applying", path, attempt)
+                continue
+            backup = _roadmap_backup(path, ts)
+            fd, tmp = tempfile.mkstemp(prefix=".roadmap-", suffix=".tmp", dir=path.parent)
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
+                    fh.write(text)
+                os.replace(tmp, path)
+            except Exception:
+                Path(tmp).unlink(missing_ok=True)
+                raise
+            logger.info("roadmap: %s step %s %s -> %s", project_id, step_id, previous, status)
+            break
+        else:
+            raise OverviewError(f"{ROADMAP_NAME} keeps changing on disk — try again in a moment")
+    todo = _sync_step_todo(step.get("todo_id"), previous, status)
+    return {"id": str(project_id), "step": step, "previous": previous, "backup": backup.name, "todo": todo}
+
+
+def _sync_step_todo(todo_id: Any, previous: Any, status: str) -> dict[str, Any] | None:
+    """Step done → linked to-do done; step reopened (done → open / in progress /
+    blocked) → to-do open. Roadmap → to-do only, never the other way round.
+
+    Returns ``{id, status}`` when the to-do was changed, else ``None``. A sync
+    failure is logged, never raised (the roadmap write already happened).
+    """
+    if not todo_id:
+        return None
+    from modules.todos import store as todo_store  # local: keeps the overview parser import-light
+
+    try:
+        task = next((t for t in todo_store.load().get("tasks", []) if t.get("id") == todo_id), None)
+        if task is None:
+            return None
+        if status == "done" and task.get("status") != "done":
+            new = "done"
+        elif status in ("open", "in_progress", "blocked") and previous == "done" and task.get("status") == "done":
+            new = "open"
+        else:
+            return None
+        todo_store.update_task(str(todo_id), {"status": new})
+        return {"id": str(todo_id), "status": new}
+    except Exception:  # noqa: BLE001 — never fail the step write over the to-do
+        logger.exception("roadmap: could not sync to-do %s", todo_id)
+        return None

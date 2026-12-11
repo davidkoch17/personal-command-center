@@ -1,12 +1,20 @@
-import { Fragment, useMemo, useRef, useState } from "react"
-import { Ban, CheckCircle2, Circle, Contrast, ExternalLink, MinusCircle } from "lucide-react"
+import { Fragment, useEffect, useMemo, useRef, useState } from "react"
+import { Ban, Check, CheckCircle2, Circle, Contrast, ExternalLink, MinusCircle, MoreHorizontal } from "lucide-react"
 import { Panel } from "@/components/ui/panel"
 import { InlineMd } from "@/components/ui/inline-markdown"
 import { daysUntil } from "@/components/todos/due"
 import { TodoDialog } from "@/components/todos/todo-dialog"
 import { stepDone } from "@/components/projects/header-chips"
 import { useTodos, type Todo } from "@/hooks/useTodos"
-import { ddmm, obsidianDocUrl, type Roadmap, type RoadmapStep } from "@/hooks/useProjectOverview"
+import {
+  ddmm,
+  obsidianDocUrl,
+  useSetRoadmapStep,
+  type Roadmap,
+  type RoadmapStep,
+  type RoadmapStepPatch,
+  type RoadmapStepStatus,
+} from "@/hooks/useProjectOverview"
 import { cn } from "@/lib/utils"
 
 /** What the detail box shows; null = nothing selected. */
@@ -104,7 +112,15 @@ function DocLink({ vaultDir, doc, label = "Open in Obsidian" }: { vaultDir: stri
  * box that lists the steps of the clicked cell, phase, workstream or the
  * alternative. Phase states and counts come from the backend.
  */
-export function RoadmapSwimlane({ roadmap, vaultDir }: { roadmap: Roadmap; vaultDir: string | null }) {
+export function RoadmapSwimlane({
+  roadmap,
+  vaultDir,
+  projectId,
+}: {
+  roadmap: Roadmap
+  vaultDir: string | null
+  projectId: string
+}) {
   const { phases, workstreams, steps, alternative, progress } = roadmap
   const current = roadmap.current_phase
   const [sel, setSel] = useState<Selection>(null)
@@ -112,6 +128,7 @@ export function RoadmapSwimlane({ roadmap, vaultDir }: { roadmap: Roadmap; vault
   const todos = useTodos()
   const [editing, setEditing] = useState<Todo | null>(null)
   const todoById = useMemo(() => new Map((todos.data?.tasks ?? []).map((t) => [t.id, t])), [todos.data])
+  const setStep = useSetRoadmapStep(projectId)
 
   const phaseIdx = (id: string) => phases.findIndex((p) => p.id === id)
   const phaseLabel = (id: string) => {
@@ -383,6 +400,7 @@ export function RoadmapSwimlane({ roadmap, vaultDir }: { roadmap: Roadmap; vault
                     vaultDir={vaultDir}
                     todo={s.todo_id ? todoById.get(s.todo_id) : undefined}
                     onOpenTodo={setEditing}
+                    onSetStatus={setStep}
                   />
                 ))}
               </ul>
@@ -405,17 +423,125 @@ export function RoadmapSwimlane({ roadmap, vaultDir }: { roadmap: Roadmap; vault
   )
 }
 
+const STATUS_LABEL: Record<RoadmapStepStatus, string> = {
+  open: "open",
+  in_progress: "in progress",
+  done: "done",
+  blocked: "blocked",
+  skipped: "skipped",
+}
+const MENU_STATUSES: RoadmapStepStatus[] = ["open", "in_progress", "done", "blocked", "skipped"]
+/** A note the toggle wrote itself ("Done 11.12.2026"); cleared again when the step is reopened. */
+const AUTO_DONE_NOTE = /^Done \d{2}\.\d{2}\.\d{4}$/
+
+function todayDmy(): string {
+  const d = new Date()
+  return `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.${d.getFullYear()}`
+}
+
+/** The patch for moving `step` to `status`, with the automatic "Done DD.MM.YYYY" note. */
+function stepPatch(step: RoadmapStep, status: RoadmapStepStatus): RoadmapStepPatch {
+  const p: RoadmapStepPatch = { stepId: step.id!, status }
+  const note = step.status_note ?? ""
+  if (status === "done" && !note.startsWith("Done")) p.status_note = `Done ${todayDmy()}`
+  else if (status !== "done" && step.status === "done" && AUTO_DONE_NOTE.test(note)) p.status_note = ""
+  return p
+}
+
+/**
+ * The step icon as a button: click toggles done ↔ open. Right-click on the
+ * icon or the "…" button opens a small menu for the other statuses.
+ */
+function StepToggle({ step, onSetStatus }: { step: RoadmapStep; onSetStatus: (p: RoadmapStepPatch) => void }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  const status = step.status ?? "open"
+
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false)
+    document.addEventListener("mousedown", onDown)
+    document.addEventListener("keydown", onKey)
+    return () => {
+      document.removeEventListener("mousedown", onDown)
+      document.removeEventListener("keydown", onKey)
+    }
+  }, [open])
+
+  const set = (next: RoadmapStepStatus) => {
+    setOpen(false)
+    if (next !== status) onSetStatus(stepPatch(step, next))
+  }
+
+  return (
+    <div ref={ref} className="relative flex shrink-0 items-start">
+      <button
+        type="button"
+        onClick={() => set(status === "done" ? "open" : "done")}
+        onContextMenu={(e) => {
+          e.preventDefault()
+          setOpen(true)
+        }}
+        title={status === "done" ? "mark as open (right-click for more)" : "mark as done (right-click for more)"}
+        aria-label={`${STATUS_LABEL[status]}: ${status === "done" ? "mark as open" : "mark as done"}`}
+        className="-m-0.5 rounded-sm p-0.5 hover:bg-bg-panel focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent"
+      >
+        <StepIcon status={status} />
+      </button>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        title="set status"
+        aria-label="set status"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className={cn(
+          "ml-0.5 mt-0.5 rounded-sm text-text-label hover:text-text",
+          open ? "opacity-100" : "opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100",
+        )}
+      >
+        <MoreHorizontal className="h-4 w-4" />
+      </button>
+      {open && (
+        <div
+          role="menu"
+          className="absolute left-0 top-6 z-20 min-w-[140px] rounded-md border border-border bg-bg-panel py-1 shadow-lg"
+        >
+          {MENU_STATUSES.map((s) => (
+            <button
+              key={s}
+              type="button"
+              role="menuitem"
+              onClick={() => set(s)}
+              className="flex w-full items-center gap-2 px-2.5 py-1 text-left text-xs text-text hover:bg-bg"
+            >
+              <StepIcon status={s} />
+              <span className="flex-1">{STATUS_LABEL[s]}</span>
+              {s === status && <Check className="h-3.5 w-3.5 text-text-secondary" />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 /** One step: icon + title (+ due, to-do chip), then What / Why / Status, then the Obsidian link. */
 function StepCard({
   step,
   vaultDir,
   todo,
   onOpenTodo,
+  onSetStatus,
 }: {
   step: RoadmapStep
   vaultDir: string | null
   todo?: Todo
   onOpenTodo: (t: Todo) => void
+  onSetStatus: (p: RoadmapStepPatch) => void
 }) {
   const done = stepDone(step)
   const overdue = !!step.due && !done && daysUntil(step.due) < 0
@@ -426,9 +552,9 @@ function StepCard({
   ].filter(([, v]) => v) as [string, string][]
 
   return (
-    <li className="rounded-md border border-border bg-bg px-3 py-2.5">
+    <li className="group rounded-md border border-border bg-bg px-3 py-2.5">
       <div className="flex items-start gap-2">
-        <StepIcon status={step.status} />
+        {step.id ? <StepToggle step={step} onSetStatus={onSetStatus} /> : <StepIcon status={step.status} />}
         <span className={cn("min-w-0 flex-1 text-sm", done ? "text-text-secondary" : "text-text")}>{step.title}</span>
         {todo && (
           <button

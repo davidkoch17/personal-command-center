@@ -614,6 +614,7 @@ GET     /api/portfolio/allocations
 GET     /api/projects
 GET     /api/projects/briefing
 GET     /api/projects/{project_id}
+PATCH   /api/projects/{project_id}/roadmap/steps/{step_id}
 POST    /api/projects/{project_id}/log
 POST    /api/projects/{project_id}/next-step/toggle
 POST    /api/projects
@@ -736,3 +737,9 @@ personal_command_center/
 ├─ *.bat / *.vbs       launchers, autostart, schedulers
 └─ CLAUDE.md, README.md (both partly stale)
 ```
+
+---
+
+## Changelog
+
+- **2026-12-11** — Roadmap steps can be ticked off on `/projects/<Nr>`: `PATCH /api/projects/{id}/roadmap/steps/{step_id}` sets one step's `status` / `status_note` in `99 - System/_roadmap.json` (backup to `!old/`, atomic, unknown fields kept) and syncs a linked `todo_id` to done/open; step icon in `roadmap-swimlane.tsx` is a toggle with a status menu.

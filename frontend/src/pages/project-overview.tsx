@@ -192,7 +192,7 @@ function OverviewBody({ id, ov }: { id: string; ov: Overview }) {
 
       {/* 3. Roadmap: _roadmap.json swimlanes, else the ## 🗺 list, else nothing */}
       {ov.roadmap ? (
-        <RoadmapSwimlane roadmap={ov.roadmap} vaultDir={vaultDir} />
+        <RoadmapSwimlane roadmap={ov.roadmap} vaultDir={vaultDir} projectId={ov.id} />
       ) : ov.roadmap_md ? (
         <RoadmapPanel markdown={ov.roadmap_md} error={ov.roadmap_error} />
       ) : ov.roadmap_error ? (

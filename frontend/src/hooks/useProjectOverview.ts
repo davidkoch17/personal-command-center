@@ -421,6 +421,64 @@ export function useReorderProjects() {
   )
 }
 
+export interface RoadmapStepPatch {
+  stepId: string
+  status: RoadmapStepStatus
+  /** Omit to leave the note alone; "" clears it. */
+  status_note?: string
+}
+
+function patchSteps(steps: RoadmapStep[], p: RoadmapStepPatch): RoadmapStep[] {
+  return steps.map((s) =>
+    s.id === p.stepId
+      ? { ...s, status: p.status, ...(p.status_note !== undefined && { status_note: p.status_note || null }) }
+      : s,
+  )
+}
+
+/**
+ * Set one `_roadmap.json` step's status on the project page. Optimistic (the
+ * step icon flips at once), rolled back with a toast on error; afterwards the
+ * overview (phase progress) and the to-dos (linked `todo_id`) are refetched.
+ */
+export function useSetRoadmapStep(projectId: string) {
+  const qc = useQueryClient()
+  const mutation = useMutation({
+    mutationFn: ({ stepId, ...body }: RoadmapStepPatch) =>
+      api.patch(`/api/projects/${projectId}/roadmap/steps/${encodeURIComponent(stepId)}`, body),
+  })
+  return (vars: RoadmapStepPatch) => {
+    const key = { queryKey: ["project-overview"] }
+    void qc.cancelQueries(key)
+    const previous = qc.getQueriesData<ProjectOverview>(key)
+    qc.setQueriesData<ProjectOverview>(key, (ov) =>
+      ov?.roadmap && ov.id === projectId
+        ? {
+            ...ov,
+            roadmap: {
+              ...ov.roadmap,
+              steps: patchSteps(ov.roadmap.steps, vars),
+              alternative: ov.roadmap.alternative
+                ? { ...ov.roadmap.alternative, steps: patchSteps(ov.roadmap.alternative.steps, vars) }
+                : null,
+            },
+          }
+        : ov,
+    )
+    mutation.mutate(vars, {
+      onError: (err) => {
+        for (const [k, data] of previous) qc.setQueryData(k, data)
+        toast.error("could not save the roadmap step — undone", apiDetail(err))
+      },
+      onSettled: () => {
+        qc.invalidateQueries({ queryKey: ["project-overview"] })
+        qc.invalidateQueries({ queryKey: ["project-overviews"] })
+        qc.invalidateQueries({ queryKey: ["todos"] })
+      },
+    })
+  }
+}
+
 /** Change a project's status (status pill on the card or the project page). */
 export function useSetProjectStatus() {
   return useOptimisticProjects(

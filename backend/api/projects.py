@@ -133,6 +133,12 @@ class OverviewUpdateRequest(BaseModel):
     text: str
 
 
+class RoadmapStepRequest(BaseModel):
+    """New status of one ``_roadmap.json`` step; ``status_note`` only if sent ("" clears it)."""
+    status: str
+    status_note: str | None = None
+
+
 class ProjectMetaRequest(BaseModel):
     """Frontmatter fields the projects page may change."""
     status: str | None = None
@@ -312,6 +318,27 @@ def patch_project(project_id: str, req: ProjectMetaRequest) -> dict:
         raise HTTPException(status_code=404, detail=str(exc))
     except overview.OverviewError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.patch("/{project_id}/roadmap/steps/{step_id}")
+def patch_roadmap_step(project_id: str, step_id: str, req: RoadmapStepRequest) -> dict:
+    """Set one roadmap step's ``status`` (+ ``status_note``) in ``_roadmap.json``.
+
+    Backup to ``!old/`` first, atomic replace, unknown fields kept. A linked
+    ``todo_id`` follows: step done → to-do done, step reopened → to-do open.
+    """
+    kwargs: dict[str, Any] = {}
+    if "status_note" in req.model_fields_set:
+        kwargs["status_note"] = req.status_note
+    try:
+        res = overview.set_roadmap_step(project_id, step_id, req.status, **kwargs)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"unknown roadmap step {step_id!r}")
+    except overview.OverviewError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"ok": True, **res}
 
 
 @router.post("/{project_id}/toggle")
