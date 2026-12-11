@@ -108,7 +108,7 @@ function OverviewBody({ id, ov }: { id: string; ov: Overview }) {
         </div>
       )}
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1 space-y-2">
+        <div className="min-w-0 flex-1 basis-[18rem] space-y-2">
           <h1 className="page-title normal-case">{ov.name}</h1>
           {ov.intro?.quote.length > 0 && (
             <p className="max-w-3xl text-sm text-text-secondary">
@@ -124,7 +124,7 @@ function OverviewBody({ id, ov }: { id: string; ov: Overview }) {
           </div>
           <HeaderChips ov={ov} todos={mine} />
         </div>
-        <div className="flex flex-col items-end gap-2">
+        <div className="flex flex-col items-start gap-2 sm:items-end">
           {ov.overview_vault_path && (
             <Button asChild variant="secondary" size="sm">
               <a href={obsidianUrl(ov.overview_vault_path)}>
@@ -177,11 +177,7 @@ function OverviewBody({ id, ov }: { id: string; ov: Overview }) {
       </div>
 
       {/* 2a. Ideas hub: only on the ideas project (8 - Ideas) */}
-      {ov.is_ideas && (
-        <Panel title="ideas" statusDotColor="accent">
-          <IdeasHub compact />
-        </Panel>
-      )}
+      {ov.is_ideas && <IdeasHub compact />}
 
       {/* 2b. Knowledge hub: only when the project has a "3 - Knowledge" folder */}
       {knowledge?.exists && (

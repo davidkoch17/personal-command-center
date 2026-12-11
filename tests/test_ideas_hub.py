@@ -61,6 +61,7 @@ Premium honey product.
 GO = """---
 idea: Parking
 status: go
+waiting_for: Interview Prep Book
 one_liner: Smart parking.
 updated: 2026-12-01
 ---
@@ -356,3 +357,12 @@ def test_migrate_statuses(ideas):
     assert after == before.replace("status: exploring", "status: validating")
     assert len(list((ideas / "3 - Padel Accessories" / "!old").glob("MASTER_*.md"))) == 1
     assert hub.migrate_statuses() == []
+
+
+def test_waiting_for(ideas, client):
+    assert hub.parse_master(GO)["waiting_for"] == "Interview Prep Book"
+    assert hub.parse_master(NEW)["waiting_for"] is None
+    data = {i["folder"]: i for i in client.get("/api/ideas/hub").json()}
+    assert data["2 - Parking"]["waiting_for"] == "Interview Prep Book"
+    assert data["3 - Padel Accessories"]["waiting_for"] is None
+    assert client.get("/api/ideas/hub/2 - Parking").json()["waiting_for"] == "Interview Prep Book"

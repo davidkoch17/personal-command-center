@@ -21,7 +21,7 @@ export function scrollParent(el: HTMLElement | null): HTMLElement | null {
  * Sticky pill row with one pill per section. Click scrolls the panel (not the
  * page) to the section; the pill of the section in view is highlighted.
  */
-export function SectionNav({ items }: { items: NavItem[] }) {
+export function SectionNav({ items, variant = "pills" }: { items: NavItem[]; variant?: "pills" | "tabs" }) {
   const ref = useRef<HTMLElement>(null)
   const [active, setActive] = useState<string | null>(items[0]?.id ?? null)
 
@@ -79,18 +79,24 @@ export function SectionNav({ items }: { items: NavItem[] }) {
       aria-label="sections"
       className="sticky top-0 z-10 -mx-4 border-b border-border bg-bg-panel/95 px-4 py-2 backdrop-blur"
     >
-      <ul className="flex flex-wrap gap-1.5">
+      <ul className={variant === "tabs" ? "-mb-2 flex gap-5 overflow-x-auto whitespace-nowrap" : "flex flex-wrap gap-1.5"}>
         {items.map((it) => (
-          <li key={it.id}>
+          <li key={it.id} className={variant === "tabs" ? "shrink-0" : undefined}>
             <button
               type="button"
               onClick={() => jump(it.id)}
               aria-current={active === it.id ? "true" : undefined}
               className={cn(
-                "rounded-full px-2.5 py-1 text-[12px] leading-none transition-colors",
-                active === it.id
-                  ? "bg-accent text-bg-panel"
-                  : "bg-bg text-text-secondary hover:bg-bg-panel-hover hover:text-text",
+                variant === "tabs"
+                  ? "border-b-2 pb-2 text-[12.5px] leading-none transition-colors duration-150"
+                  : "rounded-full px-2.5 py-1 text-[12px] leading-none transition-colors",
+                variant === "tabs"
+                  ? active === it.id
+                    ? "border-accent text-text"
+                    : "border-transparent text-text-secondary hover:text-text"
+                  : active === it.id
+                    ? "bg-accent text-bg-panel"
+                    : "bg-bg text-text-secondary hover:bg-bg-panel-hover hover:text-text",
               )}
             >
               {it.label}

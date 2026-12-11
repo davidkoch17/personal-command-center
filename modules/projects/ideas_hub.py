@@ -11,6 +11,7 @@ Each idea is a folder ``<Nr> - <Name>/`` with a ``MASTER.md``. New template::
     idea: Name
     status: validating | inbox | paused | go | closed
     group: Content & Media | Services | Products & Brands | Real Assets & Operations
+    waiting_for: ...     (optional: what a paused idea waits for)
     one_liner: ...
     added: YYYY-MM-DD
     updated: YYYY-MM-DD
@@ -222,6 +223,7 @@ def parse_master(text: str) -> dict[str, Any]:
         "added": _iso(meta.get("added")) or old_dates.get("added"),
         "updated": _iso(meta.get("updated")) or old_dates.get("last reviewed") or old_dates.get("updated"),
         "next_step": _str(meta.get("next_step")) or (_first_line(next_sec["md"]) if next_sec else None),
+        "waiting_for": _str(meta.get("waiting_for")),
         "short_version": short["md"] if short else None,
         "sections": sections,
         "decision_md": decision["md"] if decision else None,
@@ -318,6 +320,7 @@ def _idea(folder: Path, full: bool) -> dict[str, Any]:
         "added": parsed["added"],
         "updated": updated,
         "next_step": parsed["next_step"],
+        "waiting_for": parsed["waiting_for"],
         "short_version": parsed["short_version"],
         "sections": [{"title": s["title"]} for s in parsed["sections"]],
         "project_link": parsed["project_link"],

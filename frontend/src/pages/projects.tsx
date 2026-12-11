@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/ui/empty-state"
 import { ProjectBoard, byOrder } from "@/components/projects/project-board"
 import { TimeTile } from "@/components/time/time-tile"
 import { useProjectOverviews, type ProjectOverviewCard } from "@/hooks/useProjectOverview"
+import { StatusDot } from "@/components/ui/status-dot"
 import { cn } from "@/lib/utils"
 
 type Filter = "active" | "open" | "review_due" | "stale"
@@ -154,9 +155,10 @@ export function Projects() {
         <div className="space-y-8">
           {groupBlocks(shown).map((b) => (
             <section key={b.group} aria-label={`${b.group}, ${b.cards.length} projects`} className="space-y-3">
-              <h2 className="flex items-baseline gap-2 border-b border-border pb-1.5 text-[11px] font-medium uppercase tracking-widest text-text-label">
-                {b.group}
-                <span className="font-mono normal-case tracking-normal text-text-label/80">· {b.cards.length}</span>
+              <h2 className="flex items-center gap-2 border-b border-border pb-2 normal-case">
+                <StatusDot color="muted" />
+                <span className="label">{b.group}</span>
+                <span className="font-mono text-[11px] text-text-label">{b.cards.length}</span>
               </h2>
               <ProjectBoard
                 cards={b.cards}

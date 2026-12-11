@@ -1,14 +1,14 @@
 import { useMemo, useState, type ReactNode } from "react"
 import { Link, useSearchParams } from "react-router-dom"
-import * as SelectPrimitive from "@radix-ui/react-select"
-import { ArrowRight, ChevronDown, ChevronRight, FileText, Lightbulb, X } from "lucide-react"
+import { ArrowRight, ChevronRight, FileText, Lightbulb, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Panel } from "@/components/ui/panel"
 import { Skeleton } from "@/components/ui/skeleton"
 import { EmptyState } from "@/components/ui/empty-state"
 import { ErrorState } from "@/components/ui/error-state"
-import { Select, SelectContent, SelectItem } from "@/components/ui/select"
-import { StatusDot, type StatusColor } from "@/components/ui/status-dot"
+import { StatusDot } from "@/components/ui/status-dot"
+import { IDEA_STATUS_META, StatusChip, StatusChipPicker } from "@/components/ui/status-chip"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { buildBlocks } from "@/components/knowledge/deep/deep-topic-body"
 import { FileCard } from "@/components/knowledge/deep/file-card"
@@ -41,32 +41,47 @@ import { openInOs } from "@/lib/open-in-os"
 import type { KnowledgeSection } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
-const STATUS_COLOR: Record<IdeaStatus, StatusColor> = {
-  validating: "accent",
-  inbox: "muted",
-  paused: "warning",
-  go: "success",
-  closed: "danger",
+/** Pipeline order of the strip (Inbox → Validating → Paused → Go → Closed). */
+const STRIP: IdeaStatus[] = ["inbox", "validating", "paused", "go", "closed"]
+
+/** Bar colour of each strip segment (existing tokens only). */
+const BAR: Record<IdeaStatus, string> = {
+  inbox: "bg-text-label",
+  validating: "bg-info",
+  paused: "bg-warning",
+  go: "bg-success",
+  closed: "bg-text-disabled",
 }
 
-/** Tile filters, one at a time, kept in `?filter=`. */
-const TILE_STATUSES: IdeaStatus[] = ["validating", "inbox", "paused", "closed"]
+/** Words in the header summary line ("1 in focus · 6 paused"). */
+const SUMMARY_WORD: Record<IdeaStatus, string> = {
+  validating: "in focus",
+  inbox: "inbox",
+  paused: "paused",
+  go: "go",
+  closed: "closed",
+}
 
-/** "updated today", "updated 1 day ago", "updated 12 days ago" (from an ISO date). */
-function daysAgo(iso: string | null): string | null {
-  if (!iso) return null
-  const then = new Date(`${iso.slice(0, 10)}T00:00:00`)
-  if (Number.isNaN(then.getTime())) return null
+/** "today" or "dd.mm." (from an ISO date). */
+function shortDate(iso: string | null): string | null {
+  const m = iso?.match(/^(\d{4})-(\d{2})-(\d{2})/)
+  if (!m) return null
   const now = new Date()
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  const days = Math.round((today.getTime() - then.getTime()) / 86_400_000)
-  if (days <= 0) return "updated today"
-  return `updated ${days} ${days === 1 ? "day" : "days"} ago`
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
+  return iso!.slice(0, 10) === today ? "today" : `${m[3]}.${m[2]}.`
 }
 
 function ddmmyyyy(iso: string | null): string | null {
   const m = iso?.match(/^(\d{4})-(\d{2})-(\d{2})/)
   return m ? `${m[3]}.${m[2]}.${m[1]}` : null
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+/** "11 Dec" (from an ISO date). */
+function dayMonth(iso: string): string {
+  const [, m, d] = iso.split("-")
+  return `${Number(d)} ${MONTHS[Number(m) - 1] ?? m}`
 }
 
 const slugify = (s: string) =>
@@ -92,19 +107,21 @@ interface PendingChange {
   status: IdeaStatus
 }
 
+/** Menu entries that ask for a reason get a trailing "…". */
+const reasonSuffix = (s: IdeaStatus) => (REASON_REQUIRED.includes(s) ? " …" : "")
+
 /**
- * Ideas hub — works like /projects: filter tiles, "Now working on" (every
- * Validating idea), the pipeline note from `8 - Ideas/99 - System/_overview.md`,
- * then one block per group (`IDEA_GROUPS`, Other last). Each row has a status
- * dropdown (Paused / Go / Closed ask for a reason that goes under `## Decision`;
- * Go can also create the project) and expands in place to the MASTER.md,
- * rendered with the knowledge-hub deep-note renderer, plus the idea's files.
+ * Ideas hub (v3 look, v2 behaviour). Full page on /ideas: header with a quiet
+ * summary line, the pipeline strip (filter, `?filter=`), the plan banner
+ * (`next_action` of the Ideas overview), "In focus" (every Validating idea,
+ * shown only there) and one block per group (`IDEA_GROUPS`, Other last) with
+ * one-line rows. Each row has a status chip menu (Paused / Go / Closed ask for
+ * a reason that goes under `## Decision`; Go can also create the project) and
+ * expands in place to the MASTER.md, rendered with the deep-note renderer.
  *
- * Used full-page on /ideas and `compact` inside the Ideas project page
- * (`/projects/<Nr>` when the API says `is_ideas`): no page title and no
- * pipeline note (the project page shows the status), "open ideas hub" link,
- * and the tile filter lives in `?ideasFilter=` so it never clashes with the
- * project page's own query params.
+ * `compact` (Ideas project page, `is_ideas`): one panel "Ideas · n" with the
+ * strip and the group blocks only — no In focus card and no plan banner (the
+ * page has its own Next Action) — and the filter in `?ideasFilter=`.
  */
 export function IdeasHub({ compact = false }: { compact?: boolean }) {
   const filterKey = compact ? "ideasFilter" : "filter"
@@ -118,7 +135,7 @@ export function IdeasHub({ compact = false }: { compact?: boolean }) {
   const ideas = useMemo(() => data ?? [], [data])
 
   const raw = params.get(filterKey)
-  const filter = raw && (TILE_STATUSES as string[]).includes(raw) ? (raw as IdeaStatus) : null
+  const filter = raw && (STRIP as string[]).includes(raw) ? (raw as IdeaStatus) : null
   const toggleFilter = (s: IdeaStatus) =>
     setParams(
       (cur) => {
@@ -136,29 +153,34 @@ export function IdeasHub({ compact = false }: { compact?: boolean }) {
     return c
   }, [ideas])
 
-  const shown = useMemo(() => (filter ? ideas.filter((i) => i.status === filter) : ideas), [ideas, filter])
+  // On /ideas a Validating idea lives in "In focus" only (shown once per page).
+  const showFocus = !compact && (!filter || filter === "validating")
+  const focus = useMemo(
+    () =>
+      showFocus
+        ? ideas
+            .filter((i) => i.status === "validating")
+            .sort((a, b) => (b.updated ?? "").localeCompare(a.updated ?? "") || a.folder.localeCompare(b.folder))
+        : [],
+    [ideas, showFocus],
+  )
 
   const blocks = useMemo(() => {
     const names = [...IDEA_GROUPS, IDEA_GROUP_OTHER] as string[]
+    const listed = ideas.filter(
+      (i) => (filter ? i.status === filter : true) && !(!compact && i.status === "validating"),
+    )
     return names
       .map((group) => {
-        const inGroup = shown.filter((i) => (names.includes(i.group) ? i.group : IDEA_GROUP_OTHER) === group)
+        const inGroup = listed.filter((i) => (names.includes(i.group) ? i.group : IDEA_GROUP_OTHER) === group)
         inGroup.sort(byStatusThenUpdated)
-        // Without a filter, Closed ideas sit in a collapsed toggle at the bottom of the block.
+        // Without a filter, Closed ideas sit in a collapsed "n closed" toggle at the end of the block.
         const closed = filter ? [] : inGroup.filter((i) => i.status === "closed")
         const main = filter ? inGroup : inGroup.filter((i) => i.status !== "closed")
         return { group, main, closed, total: inGroup.length }
       })
       .filter((b) => b.total > 0)
-  }, [shown, filter])
-
-  const working = useMemo(
-    () =>
-      ideas
-        .filter((i) => i.status === "validating")
-        .sort((a, b) => (b.updated ?? "").localeCompare(a.updated ?? "") || a.folder.localeCompare(b.folder)),
-    [ideas],
-  )
+  }, [ideas, filter, compact])
 
   const toggle = (folder: string) =>
     setOpen((cur) => {
@@ -168,17 +190,11 @@ export function IdeasHub({ compact = false }: { compact?: boolean }) {
       return next
     })
 
-  const visibleFolders = useMemo(() => blocks.flatMap((b) => b.main.map((i) => i.folder)), [blocks])
+  const visibleFolders = useMemo(
+    () => [...focus.map((i) => i.folder), ...blocks.flatMap((b) => b.main.map((i) => i.folder))],
+    [focus, blocks],
+  )
   const allOpen = visibleFolders.length > 0 && visibleFolders.every((f) => open.has(f))
-
-  /** "Now working on" card: open the row (clearing a filter that hides it) and scroll to it. */
-  function jumpTo(idea: IdeaSummary) {
-    if (filter && filter !== idea.status) toggleFilter(filter)
-    setOpen((cur) => new Set(cur).add(idea.folder))
-    window.setTimeout(() => {
-      document.getElementById(rowId(idea.folder))?.scrollIntoView({ behavior: "smooth", block: "start" })
-    }, 60)
-  }
 
   function onStatusPick(idea: IdeaSummary, status: IdeaStatus) {
     if (status === idea.status) return
@@ -186,136 +202,248 @@ export function IdeasHub({ compact = false }: { compact?: boolean }) {
     else setStatus.mutate({ folder: idea.folder, status })
   }
 
-  return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-baseline gap-3">
-          {compact ? (
-            <Link to="/ideas" className="inline-flex items-center gap-1 font-mono text-xs text-text-secondary hover:text-accent">
-              open ideas hub <ArrowRight className="h-3 w-3" />
-            </Link>
-          ) : (
-            <h1 className="page-title">ideas</h1>
-          )}
-          {!isLoading && <span className="font-mono text-xs text-text-secondary">{ideas.length} in 8 - Ideas</span>}
-        </div>
-        <div className="flex items-center gap-3">
-          {visibleFolders.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setOpen(allOpen ? new Set() : new Set(visibleFolders))}
-              className="font-mono text-xs text-text-secondary hover:text-accent"
-            >
-              {allOpen ? "collapse all" : "expand all"}
-            </button>
-          )}
-          <Button onClick={() => setNewOpen(true)}>+ new idea</Button>
-        </div>
-      </div>
+  const summary = STRIP.filter((s) => counts[s] > 0)
+    .sort((a, b) => IDEA_STATUSES.indexOf(a) - IDEA_STATUSES.indexOf(b))
+    .map((s) => `${counts[s]} ${SUMMARY_WORD[s]}`)
+    .join(" · ")
 
-      {/* Key figures — click to filter (one at a time) */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {TILE_STATUSES.map((s) => (
-          <Tile
-            key={s}
-            label={IDEA_STATUS_LABEL[s]}
-            value={isLoading ? "…" : String(counts[s])}
-            sub={s === "closed" ? "hidden unless selected" : undefined}
-            pressed={filter === s}
-            onClick={() => toggleFilter(s)}
-          />
-        ))}
-      </div>
+  const expandToggle = visibleFolders.length > 0 && (
+    <button
+      type="button"
+      onClick={() => setOpen(allOpen ? new Set() : new Set(visibleFolders))}
+      className="text-[13px] text-text-secondary transition-colors duration-150 hover:text-accent"
+    >
+      {allOpen ? "collapse all" : "expand all"}
+    </button>
+  )
 
+  const row = (idea: IdeaSummary) => (
+    <IdeaRow
+      key={idea.folder}
+      idea={idea}
+      open={open.has(idea.folder)}
+      onToggle={() => toggle(idea.folder)}
+      onStatus={(s) => onStatusPick(idea, s)}
+      onPromote={() => setPromoteFor(idea)}
+    />
+  )
+
+  const content = isError ? (
+    <ErrorState message="could not load ideas. is the backend running?" onRetry={() => refetch()} />
+  ) : isLoading ? (
+    <div className="space-y-2">
+      {Array.from({ length: 4 }, (_, i) => (
+        <Skeleton key={i} className="h-12" />
+      ))}
+    </div>
+  ) : ideas.length === 0 ? (
+    <EmptyState icon={Lightbulb} message="no ideas yet. start one with “+ new idea”." />
+  ) : (
+    <>
+      <PipelineStrip counts={counts} total={ideas.length} filter={filter} onFilter={toggleFilter} flat={compact} />
       {filter && (
-        <div className="flex flex-wrap items-center gap-2 text-xs text-text-secondary">
+        <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-text-secondary">
           <span>
-            showing <span className="text-text">{IDEA_STATUS_LABEL[filter]}</span> · {shown.length} of {ideas.length}{" "}
-            ideas
+            Showing <span className="text-text">{IDEA_STATUS_LABEL[filter].toLowerCase()}</span> ideas
           </span>
           <button
             type="button"
             onClick={() => toggleFilter(filter)}
-            className="inline-flex items-center gap-1 rounded-full border border-border bg-bg-panel px-2 py-0.5 hover:border-border-focus hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+            className="inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 transition-colors duration-150 hover:bg-bg-panel-hover hover:text-text"
           >
-            <X className="h-3 w-3" /> clear filter
+            <X className="h-3 w-3" /> clear
           </button>
         </div>
       )}
-
-      {isError && <ErrorState message="could not load ideas. is the backend running?" onRetry={() => refetch()} />}
-
-      {!isLoading && !isError && working.length > 0 && <NowWorkingOn ideas={working} onOpen={jumpTo} />}
-
-      {!compact && <PipelineNote />}
-
-      {isLoading ? (
-        <div className="space-y-2">
-          {Array.from({ length: 4 }, (_, i) => (
-            <Skeleton key={i} className="h-16" />
-          ))}
-        </div>
-      ) : isError ? null : ideas.length === 0 ? (
-        <EmptyState icon={Lightbulb} message="no ideas yet. start one with “+ new idea”." />
-      ) : blocks.length === 0 ? (
-        <EmptyState message="no idea matches this filter" />
+      {!compact && <PlanBanner />}
+      {focus.length > 0 && (
+        <InFocus
+          ideas={focus}
+          open={open}
+          onToggle={toggle}
+          onStatus={onStatusPick}
+          onPromote={setPromoteFor}
+        />
+      )}
+      {blocks.length === 0 ? (
+        focus.length === 0 && <EmptyState message="no idea matches this filter" />
       ) : (
-        <div className="space-y-8">
+        <div className={compact ? "space-y-6" : "space-y-8"}>
           {blocks.map((b) => (
-            <GroupBlock key={b.group} group={b.group} count={b.total} closed={b.closed}
-              renderRow={(idea) => (
-                <IdeaRow
-                  key={idea.folder}
-                  idea={idea}
-                  open={open.has(idea.folder)}
-                  onToggle={() => toggle(idea.folder)}
-                  onStatus={(s) => onStatusPick(idea, s)}
-                  onPromote={() => setPromoteFor(idea)}
-                />
-              )}
-            >
+            <GroupBlock key={b.group} group={b.group} count={b.total} closed={b.closed} flat={compact} renderRow={row}>
               {b.main}
             </GroupBlock>
           ))}
         </div>
       )}
+    </>
+  )
 
+  const dialogs = (
+    <>
       <NewIdeaDialog open={newOpen} onOpenChange={setNewOpen} />
       <ReasonDialog pending={pending} onClose={() => setPending(null)} onPromote={setPromoteFor} />
       <PromoteDialog idea={promoteFor} onClose={() => setPromoteFor(null)} />
+    </>
+  )
+
+  if (compact) {
+    return (
+      <Panel
+        title={`ideas · ${ideas.length}`}
+        statusDotColor="accent"
+        meta={
+          <span className="flex items-center gap-4 font-sans text-[13px]">
+            {expandToggle}
+            <button
+              type="button"
+              onClick={() => setNewOpen(true)}
+              className="text-text-secondary transition-colors duration-150 hover:text-accent"
+            >
+              + new idea
+            </button>
+            <Link to="/ideas" className="text-text-secondary transition-colors duration-150 hover:text-accent">
+              open hub →
+            </Link>
+          </span>
+        }
+      >
+        <div className="space-y-5">{content}</div>
+        {dialogs}
+      </Panel>
+    )
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="page-title">Ideas</h1>
+          {!isLoading && summary && <p className="mt-0.5 text-[13px] text-text-secondary">{summary}</p>}
+        </div>
+        <div className="flex items-center gap-4">
+          {expandToggle}
+          <Button onClick={() => setNewOpen(true)}>+ new idea</Button>
+        </div>
+      </div>
+      {content}
+      {dialogs}
     </div>
   )
 }
 
-function Tile({
-  label,
-  value,
-  sub,
-  pressed,
-  onClick,
+/**
+ * Inbox → Validating → Paused → Go → Closed: label, count and a 2 px bar
+ * (share of all ideas) per segment. Click filters; the active segment is
+ * tinted and its bar runs full width. Scrolls sideways on narrow screens.
+ */
+function PipelineStrip({
+  counts,
+  total,
+  filter,
+  onFilter,
+  flat,
 }: {
-  label: string
-  value: string
-  sub?: string
-  pressed: boolean
-  onClick: () => void
+  counts: Record<IdeaStatus, number>
+  total: number
+  filter: IdeaStatus | null
+  onFilter: (s: IdeaStatus) => void
+  flat?: boolean
 }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={pressed}
-      title={pressed ? "click to clear the filter" : `show only: ${label}`}
+    <div
+      role="group"
+      aria-label="pipeline"
       className={cn(
-        "panel flex cursor-pointer flex-col gap-1 text-left transition-colors hover:border-border-focus hover:bg-bg-panel-hover",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50",
-        pressed && "border-accent bg-accent-soft hover:bg-accent-soft",
+        "overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+        flat ? "-mx-1 border-y border-border" : "rounded-lg border border-border bg-bg-panel shadow-[var(--shadow-panel)]",
       )}
     >
-      <span className="label">{label}</span>
-      <span className="text-lg font-semibold tabular-nums text-text">{value}</span>
-      {sub && <span className="text-[11px] text-text-label">{sub}</span>}
-    </button>
+      <div className="flex min-w-max sm:min-w-0">
+        {STRIP.map((s, i) => {
+          const n = counts[s]
+          const active = filter === s
+          const share = total ? Math.round((n / total) * 100) : 0
+          return (
+            <button
+              key={s}
+              type="button"
+              onClick={() => onFilter(s)}
+              aria-pressed={active}
+              title={active ? "click to clear the filter" : `show only: ${IDEA_STATUS_LABEL[s]}`}
+              className={cn(
+                "relative min-w-[96px] flex-1 px-4 pb-3.5 pt-3 text-left transition-colors duration-150",
+                i > 0 && "border-l border-border",
+                active ? "bg-accent-soft" : "hover:bg-bg-panel-hover",
+              )}
+            >
+              {i > 0 && (
+                <span
+                  aria-hidden
+                  className="absolute -left-[7px] top-1/2 -translate-y-1/2 bg-bg-panel px-px text-[11px] leading-none text-text-label"
+                >
+                  →
+                </span>
+              )}
+              <span className="label block">{IDEA_STATUS_LABEL[s]}</span>
+              <span
+                className={cn(
+                  "mt-0.5 block font-mono text-2xl font-semibold tabular-nums",
+                  n === 0 ? "text-text-disabled" : "text-text",
+                )}
+              >
+                {n}
+              </span>
+              <span aria-hidden className="absolute inset-x-0 bottom-0 h-[2px]">
+                <span
+                  className={cn("block h-full transition-[width] duration-150", BAR[s])}
+                  style={{ width: active ? "100%" : `${share}%` }}
+                />
+              </span>
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+/** One line: info dot + "Plan: <next_action>", date on the right; chevron shows the Status section. */
+function PlanBanner() {
+  const { data } = useIdeasOverview()
+  const [open, setOpen] = useState(false)
+  if (!data || (!data.next_action && !data.status_md)) return null
+  return (
+    <section aria-label="plan" className="rounded-lg border border-border bg-bg-panel px-4 py-2.5 shadow-[var(--shadow-panel)]">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        disabled={!data.status_md}
+        className="flex w-full items-center gap-2.5 text-left"
+      >
+        <StatusDot color="accent" className="shrink-0 !bg-info" />
+        <span className="min-w-0 flex-1 truncate text-[13.5px] text-text">
+          <span className="text-text-secondary">Plan:</span> {data.next_action ?? "see status"}
+        </span>
+        {data.updated && (
+          <span className="hidden shrink-0 font-mono text-[12px] text-text-label sm:inline">
+            {shortDate(data.updated)}
+          </span>
+        )}
+        {data.status_md && (
+          <ChevronRight
+            aria-hidden
+            className={cn("h-4 w-4 shrink-0 text-text-label transition-transform duration-150", open && "rotate-90")}
+          />
+        )}
+      </button>
+      {open && data.status_md && (
+        <div className="animate-[fade-in_150ms_ease-out] border-t border-border pb-1 pt-3 mt-2.5">
+          <KnowledgeMarkdown md={data.status_md} className="text-[13px] text-text-secondary" />
+        </div>
+      )}
+    </section>
   )
 }
 
@@ -328,76 +456,116 @@ function ideaSource(folder: string): MdSource {
   }
 }
 
-/** One card per Validating idea, newest first. Click = open its row below. */
-function NowWorkingOn({ ideas, onOpen }: { ideas: IdeaSummary[]; onOpen: (idea: IdeaSummary) => void }) {
+/** Heading in the Panel-title style (dot + label + count, hairline below). */
+function BlockHeading({ dot, label, count }: { dot: "info" | "muted"; label: string; count?: number }) {
   return (
-    <section aria-label="now working on" className="space-y-2">
-      <h2 className="text-[11px] font-medium uppercase tracking-widest text-text-label">Now working on</h2>
-      <div className={cn("grid gap-3", ideas.length > 1 && "lg:grid-cols-2")}>
-        {ideas.map((idea) => (
-          <div
-            key={idea.folder}
-            role="button"
-            tabIndex={0}
-            onClick={() => onOpen(idea)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault()
-                onOpen(idea)
-              }
-            }}
-            className="panel panel-hover cursor-pointer space-y-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
-          >
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-base font-medium text-text">{idea.name}</span>
-              <StatusTag status={idea.status} />
-              {idea.updated && <span className="ml-auto text-[11px] text-text-label">{daysAgo(idea.updated)}</span>}
-            </div>
-            {idea.one_liner && <p className="text-[13px] text-text-secondary">{idea.one_liner}</p>}
-            {idea.short_version && (
-              <MdSourceProvider source={ideaSource(idea.folder)}>
-                <ShortVersion id={`now-${slugify(idea.folder)}`} md={idea.short_version} />
-              </MdSourceProvider>
-            )}
-            {idea.next_step && (
-              <p className="text-[13px] text-text">
-                <span className="label mr-1.5">next</span>
-                {idea.next_step}
-              </p>
-            )}
-          </div>
-        ))}
+    <h2 className="flex items-center gap-2 border-b border-border pb-2 normal-case">
+      <StatusDot color="muted" className={dot === "info" ? "!bg-info" : undefined} />
+      <span className="label">{label}</span>
+      {count !== undefined && <span className="font-mono text-[11px] text-text-label">{count}</span>}
+    </h2>
+  )
+}
+
+/** Every Validating idea as a card; clicking the card opens its MASTER.md below. */
+function InFocus({
+  ideas,
+  open,
+  onToggle,
+  onStatus,
+  onPromote,
+}: {
+  ideas: IdeaSummary[]
+  open: Set<string>
+  onToggle: (folder: string) => void
+  onStatus: (idea: IdeaSummary, s: IdeaStatus) => void
+  onPromote: (idea: IdeaSummary) => void
+}) {
+  return (
+    <section aria-label="in focus" className="space-y-3">
+      <BlockHeading dot="info" label="in focus" />
+      <div className="space-y-3">
+        {ideas.map((idea) => {
+          const isOpen = open.has(idea.folder)
+          const meta = [
+            idea.added ? `added ${shortDate(idea.added)}` : null,
+            idea.updated ? `updated ${shortDate(idea.updated)}` : null,
+            `${idea.sections.length} ${idea.sections.length === 1 ? "section" : "sections"}`,
+            `${idea.files.length} ${idea.files.length === 1 ? "file" : "files"}`,
+          ].filter(Boolean)
+          return (
+            <article key={idea.folder} id={rowId(idea.folder)} className="panel scroll-mt-20 !p-0">
+              <div
+                role="button"
+                tabIndex={0}
+                aria-expanded={isOpen}
+                onClick={() => onToggle(idea.folder)}
+                onKeyDown={(e) => {
+                  if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                    e.preventDefault()
+                    onToggle(idea.folder)
+                  }
+                }}
+                className="cursor-pointer space-y-3 rounded-lg p-4 transition-colors duration-150 hover:bg-bg-panel-hover/60 sm:p-5"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="min-w-0 truncate text-[17px] font-medium text-text">{idea.name}</span>
+                  <StatusChipPicker
+                    value={idea.status}
+                    options={IDEA_STATUS_META}
+                    onChange={(s) => onStatus(idea, s)}
+                    suffix={reasonSuffix}
+                  />
+                  <ChevronRight
+                    aria-hidden
+                    className={cn(
+                      "ml-auto h-4 w-4 shrink-0 text-text-label transition-transform duration-150",
+                      isOpen && "rotate-90",
+                    )}
+                  />
+                </div>
+                {idea.one_liner && <p className="text-[13.5px] text-text-secondary">{idea.one_liner}</p>}
+                {idea.short_version && (
+                  <MdSourceProvider source={ideaSource(idea.folder)}>
+                    <div className="border-l-2 border-info/60 pl-3">
+                      <KnowledgeMarkdown md={idea.short_version} className="text-[13.5px] leading-relaxed text-text" />
+                    </div>
+                  </MdSourceProvider>
+                )}
+                {idea.next_step && (
+                  <p className="text-[13.5px] text-text">
+                    <span className="label mr-2">next</span>
+                    {idea.next_step}
+                  </p>
+                )}
+                <p className="font-mono text-[12px] text-text-label">{meta.join(" · ")}</p>
+                {idea.status === "go" && !idea.project_link && <PromoteLink onPromote={() => onPromote(idea)} />}
+              </div>
+              {isOpen && (
+                <div className="animate-[fade-in_150ms_ease-out] border-t border-border px-4 pb-5 pt-3 sm:px-5">
+                  <IdeaBody folder={idea.folder} />
+                </div>
+              )}
+            </article>
+          )
+        })}
       </div>
     </section>
   )
 }
 
-/** `next_action` + the `## Status` section of the Ideas project overview. Open by default. */
-function PipelineNote() {
-  const { data } = useIdeasOverview()
-  const [open, setOpen] = useState(true)
-  if (!data || (!data.next_action && !data.status_md)) return null
+function PromoteLink({ onPromote }: { onPromote: () => void }) {
   return (
-    <section aria-label="pipeline note" className="panel space-y-2">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        className="flex w-full items-center gap-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
-      >
-        <ChevronRight className={cn("h-4 w-4 text-text-secondary transition-transform", open && "rotate-90")} />
-        <span className="text-[11px] font-medium uppercase tracking-widest text-text-label">Pipeline note</span>
-        {data.updated && (
-          <span className="ml-auto text-[11px] text-text-label">updated {ddmmyyyy(data.updated)}</span>
-        )}
-      </button>
-      {open && (
-        <div className="space-y-2 pl-5">
-          {data.next_action && <p className="text-[14px] font-semibold text-text">{data.next_action}</p>}
-          {data.status_md && <KnowledgeMarkdown md={data.status_md} className="text-[13px] text-text-secondary" />}
-        </div>
-      )}
-    </section>
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation()
+        onPromote()
+      }}
+      className="text-[12.5px] text-success hover:underline"
+    >
+      create project…
+    </button>
   )
 }
 
@@ -405,104 +573,46 @@ function GroupBlock({
   group,
   count,
   closed,
+  flat,
   renderRow,
   children,
 }: {
   group: string
   count: number
   closed: IdeaSummary[]
+  flat?: boolean
   renderRow: (idea: IdeaSummary) => ReactNode
   children: IdeaSummary[]
 }) {
   const [showClosed, setShowClosed] = useState(false)
+  const list = flat ? "divide-y divide-border" : "divide-y divide-border overflow-hidden rounded-lg border border-border bg-bg-panel shadow-[var(--shadow-panel)]"
   return (
-    <section aria-label={`${group}, ${count} ideas`} className="space-y-3">
-      <h2 className="flex items-baseline gap-2 border-b border-border pb-1.5 text-[11px] font-medium uppercase tracking-widest text-text-label">
-        {group}
-        <span className="font-mono normal-case tracking-normal text-text-label/80">· {count}</span>
-      </h2>
-      {children.length > 0 && (
-        <div className="overflow-hidden rounded-lg border border-border bg-bg-panel">{children.map(renderRow)}</div>
-      )}
+    <section aria-label={`${group}, ${count} ideas`} className="space-y-2.5">
+      <BlockHeading dot="muted" label={group} count={count} />
+      {children.length > 0 && <div className={list}>{children.map(renderRow)}</div>}
       {closed.length > 0 && (
         <div className="space-y-2">
           <button
             type="button"
             onClick={() => setShowClosed((o) => !o)}
             aria-expanded={showClosed}
-            className="flex items-center gap-1 text-[12px] text-text-label hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+            className="flex items-center gap-1 text-[12.5px] text-text-label transition-colors duration-150 hover:text-text"
           >
-            <ChevronRight className={cn("h-3.5 w-3.5 transition-transform", showClosed && "rotate-90")} />
+            <ChevronRight className={cn("h-3.5 w-3.5 transition-transform duration-150", showClosed && "rotate-90")} />
             {closed.length} closed
           </button>
-          {showClosed && (
-            <div className="overflow-hidden rounded-lg border border-border bg-bg-panel opacity-80">
-              {closed.map(renderRow)}
-            </div>
-          )}
+          {showClosed && <div className={list}>{closed.map(renderRow)}</div>}
         </div>
       )}
     </section>
   )
 }
 
-const PILL_CLASS: Record<StatusColor, string> = {
-  success: "border-success/30 bg-success/10 text-success",
-  warning: "border-warning/30 bg-warning/10 text-warning",
-  danger: "border-danger/30 bg-danger/10 text-danger",
-  accent: "border-accent-dim/40 bg-accent-soft text-text",
-  invest: "border-border bg-bg text-text-secondary",
-  muted: "border-border bg-bg text-text-secondary",
-}
-
-/** Read-only status pill (cards). */
-function StatusTag({ status }: { status: IdeaStatus }) {
-  const color = STATUS_COLOR[status]
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1.5 rounded-sm border px-2 py-0.5 text-[11px] font-medium uppercase tracking-wider",
-        PILL_CLASS[color],
-      )}
-    >
-      <StatusDot color={color} />
-      {IDEA_STATUS_LABEL[status]}
-    </span>
-  )
-}
-
-/** Status pill that is also a dropdown (same pattern as the project card pill). */
-function IdeaStatusPicker({ status, onChange }: { status: IdeaStatus; onChange: (s: IdeaStatus) => void }) {
-  const color = STATUS_COLOR[status]
-  return (
-    // Stops clicks (also from the portalled menu, which bubbles through React) from toggling the row.
-    <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} className="inline-flex">
-      <Select value={status} onValueChange={(v) => v !== status && onChange(v as IdeaStatus)}>
-        <SelectPrimitive.Trigger
-          aria-label={`status: ${IDEA_STATUS_LABEL[status]} — change`}
-          className={cn(
-            "inline-flex min-h-[26px] items-center gap-1.5 rounded-sm border px-2 py-0.5 text-[11px] font-medium uppercase tracking-wider transition-colors",
-            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 hover:brightness-95",
-            PILL_CLASS[color],
-          )}
-        >
-          <StatusDot color={color} />
-          {IDEA_STATUS_LABEL[status]}
-          <ChevronDown className="h-3 w-3 opacity-70" />
-        </SelectPrimitive.Trigger>
-        <SelectContent>
-          {IDEA_STATUSES.map((s) => (
-            <SelectItem key={s} value={s}>
-              {IDEA_STATUS_LABEL[s]}
-              {REASON_REQUIRED.includes(s) ? " …" : ""}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </span>
-  )
-}
-
+/**
+ * One idea, one line on desktop: chevron · name · status chip · one-liner ·
+ * date. Second line only for Validating / Inbox / Go ("Next · …") or a paused
+ * idea with `waiting_for` ("after: …"). Mobile: name + chip + date, one-liner below.
+ */
 function IdeaRow({
   idea,
   open,
@@ -516,9 +626,12 @@ function IdeaRow({
   onStatus: (s: IdeaStatus) => void
   onPromote: () => void
 }) {
-  const updated = daysAgo(idea.updated)
+  const date = shortDate(idea.updated)
+  const oneLiner = idea.one_liner || firstLine(idea.short_version)
+  const showNext = ["validating", "inbox", "go"].includes(idea.status) && !!idea.next_step
+  const after = idea.status === "paused" ? idea.waiting_for : null
   return (
-    <div id={rowId(idea.folder)} className="scroll-mt-20 border-b border-border last:border-0">
+    <div id={rowId(idea.folder)} className="scroll-mt-20">
       <div
         role="button"
         tabIndex={0}
@@ -531,56 +644,57 @@ function IdeaRow({
         }}
         aria-expanded={open}
         className={cn(
-          "flex w-full cursor-pointer items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-bg-panel-hover",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/50",
-          open && "bg-bg-panel-hover",
+          "cursor-pointer px-3 py-2.5 transition-colors duration-150 hover:bg-bg-panel-hover sm:px-4",
+          open && "bg-bg-panel-hover/70",
         )}
       >
-        <ChevronRight
-          className={cn("mt-1 h-4 w-4 shrink-0 text-text-label transition-transform", open && "rotate-90")}
-        />
-        <span className="min-w-0 flex-1 space-y-1">
-          <span className="flex flex-wrap items-center gap-2">
-            <span className="text-[15px] font-medium text-text">{idea.name}</span>
-            <IdeaStatusPicker status={idea.status} onChange={onStatus} />
-            {idea.project_link && (
-              <Link
-                to={idea.project_link.to}
-                onClick={(e) => e.stopPropagation()}
-                className="text-[11px] text-success hover:underline"
-              >
-                → project {idea.project_link.name}
-              </Link>
+        <div className="flex min-w-0 items-center gap-2">
+          <ChevronRight
+            aria-hidden
+            className={cn("h-4 w-4 shrink-0 text-text-label transition-transform duration-150", open && "rotate-90")}
+          />
+          <span
+            className={cn(
+              "min-w-0 truncate text-[15px] font-medium sm:max-w-[40%] sm:shrink-0",
+              idea.status === "paused" && "text-text-secondary",
+              idea.status === "closed" && "text-text-label line-through",
+              idea.status !== "paused" && idea.status !== "closed" && "text-text",
             )}
-            {idea.status === "go" && !idea.project_link && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  onPromote()
-                }}
-                className="text-[11px] text-success hover:underline"
-              >
-                create project…
-              </button>
-            )}
+          >
+            {idea.name}
           </span>
-          {(idea.one_liner || idea.short_version) && (
-            <span className="line-clamp-2 block text-[13px] text-text-secondary">
-              {idea.one_liner || firstLine(idea.short_version)}
+          <StatusChipPicker value={idea.status} options={IDEA_STATUS_META} onChange={onStatus} suffix={reasonSuffix} />
+          {oneLiner && (
+            <span className="hidden min-w-0 flex-1 truncate text-[13.5px] text-text-secondary sm:block">{oneLiner}</span>
+          )}
+          {idea.project_link && (
+            <Link
+              to={idea.project_link.to}
+              onClick={(e) => e.stopPropagation()}
+              className="hidden shrink-0 text-[12.5px] text-success hover:underline sm:inline"
+            >
+              project →
+            </Link>
+          )}
+          {idea.status === "go" && !idea.project_link && (
+            <span className="hidden shrink-0 sm:inline">
+              <PromoteLink onPromote={onPromote} />
             </span>
           )}
-          {idea.next_step && (
-            <span className="block text-[12px] text-text-label">
-              <span className="font-medium uppercase tracking-wide">next</span> · {idea.next_step}
-            </span>
-          )}
-          {updated && <span className="block text-[11px] text-text-label sm:hidden">{updated}</span>}
-        </span>
-        {updated && <span className="hidden shrink-0 text-[11px] text-text-label sm:block">{updated}</span>}
+          {date && <span className="ml-auto shrink-0 pl-2 font-mono text-[12px] text-text-label">{date}</span>}
+        </div>
+        {oneLiner && (
+          <p className="mt-0.5 line-clamp-2 pl-6 text-[13px] text-text-secondary sm:hidden">{oneLiner}</p>
+        )}
+        {showNext && (
+          <p className="mt-0.5 truncate pl-6 text-[12.5px] text-text-label">
+            <span className="mr-1.5 font-medium">Next</span>· {idea.next_step}
+          </p>
+        )}
+        {after && <p className="mt-0.5 truncate pl-6 text-[12.5px] text-text-label">after: {after}</p>}
       </div>
       {open && (
-        <div className="border-t border-border px-4 pb-5 pt-3">
+        <div className="animate-[fade-in_150ms_ease-out] border-t border-border px-4 pb-5 pt-3">
           <IdeaBody folder={idea.folder} />
         </div>
       )}
@@ -609,53 +723,104 @@ function ideaWikilink(target: string, children: ReactNode): ReactNode {
   )
 }
 
-/** The expanded idea: MASTER.md sections (deep-note renderer) + the folder's files. */
+/** `2026-12-11 - Concept and origin` → title "Concept and origin", date "2026-12-11". */
+function splitDatedTitle(title: string): { title: string; date: string | null } {
+  const m = title.match(/^(\d{4}-\d{2}-\d{2})\s*[-–—:]\s*(.+)$/)
+  return m ? { title: m[2].trim(), date: m[1] } : { title, date: null }
+}
+
+/** Status lines under `## Decision`: `- 2026-12-11 - Paused: reason` (also `Project: [[…]]`). */
+const HISTORY_RE = /^\s*-\s*(\d{4}-\d{2}-\d{2})\s*-\s*(Validating|Inbox|Paused|Go|Closed|Project):\s*(.*)$/
+
+interface HistoryEntry {
+  date: string
+  status: IdeaStatus | "project"
+  text: string
+}
+
+/** Pull the dated status lines out of `## Decision`; the rest stays as the section text. */
+function splitDecision(md: string): { rest: string; history: HistoryEntry[] } {
+  const history: HistoryEntry[] = []
+  const rest: string[] = []
+  for (const line of md.split(/\r?\n/)) {
+    const m = line.match(HISTORY_RE)
+    if (m) history.push({ date: m[1], status: m[2].toLowerCase() as HistoryEntry["status"], text: m[3].trim() })
+    else rest.push(line)
+  }
+  return { rest: rest.join("\n").trim(), history }
+}
+
+/** The expanded idea: MASTER.md sections (deep-note renderer), files, then the status history. */
 function IdeaBody({ folder }: { folder: string }) {
   const { data, isLoading, isError } = useIdeaDetail(folder)
   const source = useMemo<MdSource>(() => ideaSource(folder), [folder])
   const prefix = `idea-${slugify(folder)}`
-  const sections = useMemo<KnowledgeSection[]>(
-    () => {
-      const raw = data?.sections ?? []
-      // Old MASTERs: "## TL;DR" plays the short version (unless there is one).
-      const hasShort = raw.some((s) => s.title.trim().toLowerCase() === "short version")
-      return raw.map((s, i) => ({
-        title: !hasShort && /^tl;?dr$/i.test(s.title.trim()) ? "Short version" : s.title,
-        md: s.md,
-        slug: `${prefix}-${i}-${slugify(s.title)}`,
-      }))
-    },
-    [data, prefix],
-  )
+  const { sections, dates, history } = useMemo(() => {
+    const raw = data?.sections ?? []
+    // Old MASTERs: "## TL;DR" plays the short version (unless there is one).
+    const hasShort = raw.some((s) => s.title.trim().toLowerCase() === "short version")
+    const dates: Record<string, string> = {}
+    let history: HistoryEntry[] = []
+    const out: KnowledgeSection[] = []
+    raw.forEach((s, i) => {
+      const { title, date } = splitDatedTitle(
+        !hasShort && /^tl;?dr$/i.test(s.title.trim()) ? "Short version" : s.title,
+      )
+      let md = s.md
+      if (title.toLowerCase() === "decision") {
+        const split = splitDecision(md)
+        history = split.history
+        md = split.rest
+        if (!md) return // only status lines: shown as the history below
+      }
+      const slug = `${prefix}-${i}-${slugify(title)}`
+      if (date) dates[`deep-${slug}`] = date
+      out.push({ title, md, slug })
+    })
+    return { sections: out, dates, history }
+  }, [data, prefix])
   const blocks = useMemo(() => buildBlocks(sections), [sections])
   const filesId = `${prefix}-files`
+  const historyId = `${prefix}-history`
   const nav = useMemo<NavItem[]>(() => {
     const items = blocks.map((b) => ({ id: b.id, label: b.kind === "pair" ? "Right / wrong" : b.s.title }))
     if (data?.files.length) items.push({ id: filesId, label: "Files" })
+    if (history.length) items.push({ id: historyId, label: "History" })
     return items
-  }, [blocks, data?.files.length, filesId])
+  }, [blocks, data?.files.length, filesId, history.length, historyId])
 
   if (isLoading) return <Skeleton className="h-40" />
   if (isError || !data) return <p className="text-sm text-danger">could not load this idea.</p>
 
+  const aside = (id: string) => (dates[id] ? dayMonth(dates[id]) : undefined)
+
   return (
     <MdSourceProvider source={source}>
       <article className="space-y-5">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-text-label">
-          {data.added && <span>added {data.added}</span>}
-          {data.status_raw && data.status_raw.toLowerCase() !== data.status && <span>status: {data.status_raw}</span>}
-          {data.project_link && (
-            <Link to={data.project_link.to} className="inline-flex items-center gap-1 font-medium text-success hover:underline">
-              Project: {data.project_link.name} <ArrowRight className="h-3 w-3" />
-            </Link>
-          )}
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 font-mono text-[12px] text-text-label">
+          {data.added && <span>added {ddmmyyyy(data.added)}</span>}
+          {data.added && <span aria-hidden>·</span>}
           <button
             type="button"
             onClick={() => void openInOs(data.master_path)}
-            className="inline-flex items-center gap-1 hover:text-accent"
+            className="inline-flex items-center gap-1 transition-colors duration-150 hover:text-accent"
           >
-            <FileText className="h-3 w-3" /> open MASTER.md
+            <FileText className="h-3 w-3" /> Open MASTER.md
           </button>
+          {data.project_link && (
+            <>
+              <span aria-hidden>·</span>
+              <Link to={data.project_link.to} className="inline-flex items-center gap-1 text-success hover:underline">
+                Project: {data.project_link.name} <ArrowRight className="h-3 w-3" />
+              </Link>
+            </>
+          )}
+          {data.status_raw && data.status_raw.toLowerCase() !== data.status && (
+            <>
+              <span aria-hidden>·</span>
+              <span>status: {data.status_raw}</span>
+            </>
+          )}
         </div>
 
         {!data.has_master ? (
@@ -664,14 +829,14 @@ function IdeaBody({ folder }: { folder: string }) {
           <p className="text-sm text-text-label">MASTER.md has no sections yet.</p>
         ) : (
           <>
-            {nav.length > 1 && <SectionNav items={nav} />}
+            {nav.length > 1 && <SectionNav items={nav} variant="tabs" />}
             {blocks.map((b) => {
               switch (b.kind) {
                 case "short":
                   return b.s.md ? (
                     <ShortVersion key={b.id} id={b.id} md={b.s.md} />
                   ) : (
-                    <Section key={b.id} id={b.id} title={b.s.title}>
+                    <Section key={b.id} id={b.id} title={b.s.title} aside={aside(b.id)}>
                       <p className="text-sm text-text-label">empty</p>
                     </Section>
                   )
@@ -683,13 +848,13 @@ function IdeaBody({ folder }: { folder: string }) {
                   )
                 case "timeline":
                   return (
-                    <Section key={b.id} id={b.id} title={b.s.title}>
+                    <Section key={b.id} id={b.id} title={b.s.title} aside={aside(b.id)}>
                       <Timeline md={b.s.md} />
                     </Section>
                   )
                 default:
                   return (
-                    <Section key={b.id} id={b.id} title={b.s.title}>
+                    <Section key={b.id} id={b.id} title={b.s.title} aside={aside(b.id)}>
                       {b.s.md ? <KnowledgeMarkdown md={b.s.md} /> : <p className="text-sm text-text-label">empty</p>}
                     </Section>
                   )
@@ -707,11 +872,30 @@ function IdeaBody({ folder }: { folder: string }) {
             </div>
           </Section>
         )}
+
+        {history.length > 0 && (
+          <Section id={historyId} title="History" collapsible={false}>
+            <ol className="space-y-1.5">
+              {history.map((h, i) => (
+                <li key={i} className="flex flex-wrap items-baseline gap-x-2 text-[13px]">
+                  <span className="w-14 shrink-0 font-mono text-[12px] text-text-label">{dayMonth(h.date)}</span>
+                  {h.status === "project" ? (
+                    <span className="text-text-secondary">Project</span>
+                  ) : (
+                    <StatusChip meta={IDEA_STATUS_META[h.status]} className="!px-0" />
+                  )}
+                  <span className="min-w-0 flex-1 text-text-secondary">
+                    {h.status === "project" ? <KnowledgeMarkdown md={h.text} className="inline [&_p]:inline" /> : h.text}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </Section>
+        )}
       </article>
     </MdSourceProvider>
   )
 }
-
 
 /** Reason for Paused / Go / Closed (required). Go can also go straight on to "Create project". */
 function ReasonDialog({

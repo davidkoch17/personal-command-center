@@ -1,57 +1,46 @@
 import type { ReactNode } from "react"
 import { Link } from "react-router-dom"
-import * as SelectPrimitive from "@radix-ui/react-select"
-import { AlarmClock, ChevronDown, Hourglass, MessageSquare } from "lucide-react"
-import { Select, SelectContent, SelectItem } from "@/components/ui/select"
+import { AlarmClock, Hourglass, MessageSquare } from "lucide-react"
+import { PROJECT_STATUS_META, StatusChip, StatusChipPicker } from "@/components/ui/status-chip"
 import { getSeenHandover, setSeenHandover } from "@/hooks/useHandover"
 import { fmtHours, fmtShortClock, useActiveTimer, useLiveSeconds } from "@/hooks/useTime"
-import { Tag } from "@/components/ui/tag"
-import { StatusDot, type StatusColor } from "@/components/ui/status-dot"
 import { InlineMd } from "@/components/ui/inline-markdown"
 import { cn } from "@/lib/utils"
-import { ddmm, OVERVIEW_STATUSES, type OverviewStatus, type ProjectOverviewCard } from "@/hooks/useProjectOverview"
+import { ddmm, type OverviewStatus, type ProjectOverviewCard } from "@/hooks/useProjectOverview"
 
-const STATUS_META: Record<OverviewStatus, { color: StatusColor; label: string }> = {
-  active: { color: "success", label: "active" },
-  waiting: { color: "warning", label: "waiting" },
-  paused: { color: "muted", label: "paused" },
-  done: { color: "accent", label: "done" },
-}
-
-/** Status pill for an `_overview.md` status (active / waiting / paused / done). */
+/** Status chip for an `_overview.md` status (active / waiting / paused / done). */
 export function OverviewStatusTag({ status }: { status: OverviewStatus | null }) {
-  const meta = status ? STATUS_META[status] : undefined
-  const color = meta?.color ?? "muted"
-  return (
-    <Tag variant={color === "muted" ? "muted" : (color as "success" | "warning" | "accent")}>
-      <StatusDot color={color} />
-      {meta?.label ?? status ?? "no status"}
-    </Tag>
-  )
+  return <StatusChip meta={status ? PROJECT_STATUS_META[status] : undefined} />
 }
 
-/** Small "stale" / "review due" badges. */
+/** Quiet "Review due" / "Stale" notes (icon + sentence case, no box), same family as the status chip. */
 export function AttentionBadges({ card }: { card: Pick<ProjectOverviewCard, "stale" | "review_due" | "review_by"> }) {
   return (
     <>
       {card.review_due && (
-        <Tag variant="danger" title={`review_by ${card.review_by}`}>
-          <AlarmClock className="h-3 w-3" />
-          review due
-        </Tag>
+        <span
+          title={`review_by ${card.review_by}`}
+          className="inline-flex items-center gap-1.5 whitespace-nowrap text-[12.5px] leading-5 text-danger"
+        >
+          <AlarmClock aria-hidden className="h-[14px] w-[14px]" />
+          Review due
+        </span>
       )}
       {card.stale && (
-        <Tag variant="warning" title="no activity and no file change for more than 21 days">
-          <Hourglass className="h-3 w-3" />
-          stale
-        </Tag>
+        <span
+          title="no activity and no file change for more than 21 days"
+          className="inline-flex items-center gap-1.5 whitespace-nowrap text-[12.5px] leading-5 text-warning"
+        >
+          <Hourglass aria-hidden className="h-[14px] w-[14px]" />
+          Stale
+        </span>
       )}
     </>
   )
 }
 
 /**
- * Status pill that is also a dropdown (card + project page header). Picking a
+ * Status chip that is also a dropdown (card + project page header). Picking a
  * status writes `status` in the `_overview.md` frontmatter via the API.
  */
 export function StatusPicker({
@@ -63,34 +52,13 @@ export function StatusPicker({
   onChange: (s: OverviewStatus) => void
   className?: string
 }) {
-  const meta = status ? STATUS_META[status] : undefined
-  const color = meta?.color ?? "muted"
   return (
-    <Select value={status ?? undefined} onValueChange={(v) => v !== status && onChange(v as OverviewStatus)}>
-      <SelectPrimitive.Trigger
-        aria-label={`status: ${meta?.label ?? "none"} — change`}
-        className={cn(
-          "inline-flex items-center gap-1.5 rounded-sm border px-2 py-0.5 text-[11px] font-medium uppercase tracking-wider transition-colors",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 hover:brightness-95",
-          color === "success" && "border-success/30 bg-success/10 text-success",
-          color === "warning" && "border-warning/30 bg-warning/10 text-warning",
-          color === "accent" && "border-accent-dim/40 bg-accent-soft text-text",
-          color === "muted" && "border-border bg-bg text-text-secondary",
-          className,
-        )}
-      >
-        <StatusDot color={color} />
-        {meta?.label ?? status ?? "no status"}
-        <ChevronDown className="h-3 w-3 opacity-70" />
-      </SelectPrimitive.Trigger>
-      <SelectContent>
-        {OVERVIEW_STATUSES.map((s) => (
-          <SelectItem key={s} value={s}>
-            {STATUS_META[s].label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <StatusChipPicker<OverviewStatus>
+      value={status}
+      options={PROJECT_STATUS_META}
+      onChange={onChange}
+      className={className}
+    />
   )
 }
 
@@ -179,12 +147,15 @@ export function ProjectOverviewCardView({
         {!card.exists && <span className="text-warning">no _overview.md</span>}
       </div>
       {(card.stale || card.review_due || newHandover) && (
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-x-3 gap-y-1">
           {newHandover && (
-            <Tag variant="accent" title={card.handover_latest?.heading}>
-              <MessageSquare className="h-3 w-3" />
-              new handover
-            </Tag>
+            <span
+              title={card.handover_latest?.heading}
+              className="inline-flex items-center gap-1.5 whitespace-nowrap text-[12.5px] leading-5 text-accent"
+            >
+              <MessageSquare aria-hidden className="h-[14px] w-[14px]" />
+              New handover
+            </span>
           )}
           <AttentionBadges card={card} />
         </div>

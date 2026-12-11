@@ -53,6 +53,8 @@ export interface IdeaSummary {
   added: string | null
   updated: string | null
   next_step: string | null
+  /** Optional frontmatter: what a paused idea waits for. */
+  waiting_for: string | null
   short_version: string | null
   sections: { title: string }[]
   /** `go` ideas whose `## Decision` links `[[1 - Projects/<Nr> - …]]`. */

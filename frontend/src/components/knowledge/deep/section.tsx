@@ -32,11 +32,14 @@ export function Section({
   title,
   children,
   collapsible = true,
+  aside,
 }: {
   id: string
   title: string
   children: ReactNode
   collapsible?: boolean
+  /** Small text on the right of the heading (e.g. a date), before the collapse control. */
+  aside?: ReactNode
 }) {
   const [collapsed, setCollapsed] = useState(() => collapsible && !!readCollapsed()[title.toLowerCase()])
   const toggle = () => {
@@ -57,6 +60,7 @@ export function Section({
             title
           )}
         </h3>
+        {aside && <span className="ml-auto shrink-0 font-mono text-[12px] text-text-label">{aside}</span>}
         {collapsible && (
           <button
             type="button"
