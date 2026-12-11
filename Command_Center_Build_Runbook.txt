@@ -1,0 +1,195 @@
+PERSONAL COMMAND CENTER — BUILD RUNBOOK
+Reconciliation checkpoint, editable portfolio ledger, needs-review queue
+Generated 2026-07-27
+
+HOW TO USE THIS FILE
+- Run the prompts in order, top to bottom.
+- Each prompt says which window to paste it into: "SAME WINDOW" (continue the
+  current Claude Code conversation) or "NEW WINDOW" (start a fresh Claude Code
+  conversation first, then paste). New windows are marked at natural feature
+  boundaries so each conversation stays focused and doesn't drag a huge
+  history around.
+- Each step says whether to commit after it. When it says commit, just ask
+  Claude to commit (and push, if noted) — don't do it mid-step.
+- A few steps are interactive (marked below) rather than a single paste — you
+  tell Claude your real data directly instead of pasting a scripted prompt.
+
+
+=========================================================================
+PART 1 — CLOSE OUT JULY (SAME WINDOW — continue this conversation)
+=========================================================================
+
+STEP 1 — Build the checkpoint system
+Commit after: YES
+
+Build the checkpoint system we designed: a new module
+(modules/system/checkpoints.py) with record_checkpoint(label, notes,
+snapshot) that appends to data/checkpoints.jsonl (timestamp, label, notes,
+snapshot dict). Wire it to also: (a) append a human-readable entry to a new
+vault file 99_System/Command_Center_Checkpoints.md (Python file I/O only,
+per the vault write rules in CLAUDE.md — back up first if the file already
+exists), and (b) expose GET /api/system/checkpoints returning the log, most
+recent first. Add a small status line somewhere visible in the app
+(Settings page is fine) showing the most recent checkpoint's label and
+timestamp. Don't record an actual checkpoint yet — just build the
+mechanism.
+
+
+STEP 2 — Apply my answers from the questions doc
+Precondition: only run this once you've actually filled in the answers in
+0_Inbox/2026-07-26_CashFlow_Portfolio_Questions.docx
+Commit after: YES
+
+I've filled in my answers in
+0_Inbox/2026-07-26_CashFlow_Portfolio_Questions.docx. Read it, and update
+the cash-flow ledger accordingly: fix the salary/income gaps, recategorize
+the Mentorium GmbH and other "Other" transactions per my answers, add the
+Haspa closing balances, add the reserve balance, and handle the CF
+Starnberg row. Also apply my answer on the Portfolio reset scope
+(question 7) to Finance_Tracker.xlsx if I asked for a change there —
+remember the vault write rules (Python file I/O only, .bak first). Show me
+a summary of everything changed.
+
+
+STEP 3 — Record the July close checkpoint
+Commit after: YES
+
+Now that July's cash-flow data is fully reconciled, record a checkpoint
+using the system we just built: label "July 2026 close — start of regular
+routine 2026-08-01", with a snapshot of July's final cash-flow summary and
+current portfolio state (should be empty/zero — confirm it is). Also save
+this as a memory entry so future sessions know this is the cutover point.
+
+
+=========================================================================
+PART 2 — EDITABLE PORTFOLIO LEDGER (NEW WINDOW)
+=========================================================================
+
+STEP 4 — Backend: stable IDs + edit/delete + backdated backfill
+Commit after: YES
+
+I'm working on personal_command_center (FastAPI + React dashboard at
+C:\Users\david\Desktop\Claude Code\personal_command_center). I want to make
+the Portfolio pillar's investment ledger editable. Current state:
+modules/finance/positions.py has a Transaction pydantic model and an
+append-only data/transactions.jsonl — there's no way to edit or delete a
+specific past entry, only append new ones via record_transaction().
+
+Please:
+1. Add a stable id field (uuid4, auto-generated if missing) to the
+   Transaction model.
+2. Add update_transaction(id, **fields) and delete_transaction(id)
+   functions to positions.py, rewriting the JSONL file with the change
+   applied (check modules/finance/cashflow.py for the established
+   ledger-module conventions and match that style).
+3. Add new endpoints to backend/api/finance/positions.py: POST
+   /api/finance/positions/transactions (add), PATCH
+   /api/finance/positions/transactions/{id} (edit), DELETE
+   /api/finance/positions/transactions/{id}. Also check whether
+   list_positions()/add_position() already cover adding/editing a
+   Position's static metadata (ticker, name, type, bucket, sector,
+   currency) — if not, add that too.
+4. If a transaction being added or edited is backdated (not today),
+   trigger the existing historical backfill logic
+   (modules/finance/backfill.py) so positions_daily.csv recomputes from
+   that date forward, not just today.
+
+Don't touch the frontend yet — backend/data layer only in this step. Show
+me the finished API with a quick curl test (add a transaction, edit it,
+delete it) before moving on.
+
+
+STEP 5 — Frontend: editable Holdings tab
+Commit after: YES
+
+Now build the frontend for this. In the Portfolio pillar's Holdings tab
+(frontend/src/components/portfolio/holdings-tab.tsx — check what's there
+now), add:
+1. An "add transaction" form (ticker/name, action buy/sell/dividend/split,
+   date, quantity, price, currency, fees, notes) that posts to the new
+   endpoint.
+2. An editable transaction ledger table below current holdings — click a
+   row to edit inline (reuse the inline-edit pattern from the Cash Flow
+   Budget tab, frontend/src/components/cashflow/budget-tab.tsx, for
+   consistency), plus a delete button per row.
+3. Keep the existing current-holdings summary table as is, just make sure
+   it refreshes when transactions change (invalidate the relevant
+   react-query keys).
+
+Match the existing Cockpit design system (Panel, Table, Input, Button
+components already used elsewhere — don't invent new UI patterns).
+
+
+STEP 6 — Load your real holdings (INTERACTIVE — not a paste)
+Commit after: YES, once your real data is in and confirmed correct
+
+Restart the backend, rebuild the frontend, and open the Portfolio Holdings
+tab in the browser to confirm the form and ledger table work. Then just
+tell Claude directly what you actually hold right now — ticker, quantity,
+price you paid, and date — one position at a time, the same way you'd
+describe it out loud. Claude adds each one, and you confirm the daily
+price series starts populating correctly before moving to the next.
+
+
+=========================================================================
+PART 3 — NEEDS-REVIEW QUEUE (NEW WINDOW)
+=========================================================================
+
+STEP 7 — Backend: flagging + resolve
+Commit after: YES
+
+I'm working on personal_command_center
+(C:\Users\david\Desktop\Claude Code\personal_command_center). I want to
+replace the ad-hoc "Word doc of questions" workflow with an in-app "needs
+review" queue for the Cash Flow ledger. Current state:
+modules/finance/cashflow.py has a CashflowEntry pydantic model and a JSONL
+ledger (data/cashflow_transactions.jsonl).
+
+Please:
+1. Add optional needs_review: bool = False and question: str | None = None
+   fields to CashflowEntry, plus a stable id field (uuid4) the same way
+   we're adding one to the investing Transaction model.
+2. Add a function to list all entries where needs_review is true.
+3. Add a function to resolve one by id — update its category/amount/etc.
+   per the answer, and clear the flag.
+4. New endpoints in backend/api/cashflow.py: GET /needs-review (list
+   flagged), POST /needs-review/{id}/resolve (apply an answer + clear
+   flag).
+
+Don't touch the frontend yet. Show me a quick test: flag a dummy entry,
+list it, resolve it.
+
+
+STEP 8 — Frontend: review panel + my own ingestion behavior
+Commit after: YES
+
+Build the frontend for this: a small "needs review" panel — show it on the
+Cash Flow Overview tab when there are any flagged entries (badge/count),
+and build it as its own component
+(frontend/src/components/cashflow/review-queue.tsx) listing each flagged
+entry with its question and an inline answer input (a category dropdown if
+the question is about categorization, otherwise a free-text field) plus a
+resolve button. Match the existing design system.
+
+Also: from now on, whenever you (Claude) ingest new bank/card data I hand
+you and you're genuinely unsure about a transaction's category or
+classification, flag it with needs_review=True and a specific question
+instead of guessing — don't create another Word doc for small ongoing
+items, only for a big batch catch-up like July's. Add a note to the
+cashflow.py module docstring documenting this convention.
+
+
+=========================================================================
+PART 4 — FINAL PASS (NEW WINDOW)
+=========================================================================
+
+STEP 9 — Full review + wrap-up
+Commit after: YES — and ask before pushing
+
+Do a full review pass on personal_command_center: click through every tab
+of the Portfolio and Cash Flow pillars in the browser, confirm no errors,
+confirm the checkpoint system, the editable portfolio ledger, and the
+needs-review queue all work end to end with my real data. Rebuild the
+frontend production bundle, restart the backend, confirm the v4 desktop
+shortcut still opens correctly. Then give me a short list of anything you'd
+suggest improving or adding now that all of this is in place.
