@@ -3,10 +3,14 @@
 File shape::
 
     {"updated": "YYYY-MM-DD",
-     "focus": [{"id", "title", "statement", "link_label", "link"}]}
+     "focus": [{"id", "title", "statement", "link_label", "link",
+                "links": [{"label", "to"}], "links_auto_group"}]}
 
-``link`` is a file name relative to the life-plan folder (the file's own
-folder). Writes follow the vault rules: read fresh, back up to
+``links[].to`` is a dashboard route (starts with ``/``) or a file name in the
+life-plan folder (the file's own folder). ``links_auto_group`` appends one link
+per project whose ``_overview.md`` has that ``group`` (the ideas folder left
+out, it has its own ``/ideas`` link). The old single ``link`` / ``link_label``
+(a life-plan file) is the fallback when ``links`` is missing. Writes follow the vault rules: read fresh, back up to
 ``focus.backup.json``, set ``updated``, write atomically (temp + replace).
 Unknown keys (file and item level) are kept.
 """
@@ -22,7 +26,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from core.config import FOCUS_FILE, VAULT_PATH, get_logger
+from core.config import FOCUS_FILE, IDEAS_PATH, PROJECT_GROUPS, VAULT_PATH, get_logger
 
 logger = get_logger(__name__)
 
@@ -79,8 +83,55 @@ def _vault_rel(link: str) -> str | None:
         return str(target)
 
 
+def _resolve_link(label: str, to: str) -> dict[str, Any]:
+    """One displayed link: ``kind`` route (navigate in-app) or file (open in the OS)."""
+    if to.startswith("/"):
+        return {"label": label or to, "to": to, "kind": "route", "open_path": None}
+    return {"label": label or to, "to": to, "kind": "file", "open_path": _vault_rel(to)}
+
+
+def _auto_group_links(group: str, taken: set[str]) -> list[dict[str, Any]]:
+    """One route link per project of ``group`` (not the ideas folder, not already linked)."""
+    from modules.projects import overview  # local import: keeps this module light
+
+    out = []
+    try:
+        projects = overview.projects_in_group(group)
+    except Exception:  # a broken overview must not take down the header
+        logger.warning("could not list projects of group %r", group, exc_info=True)
+        return out
+    for p in projects:
+        to = f"/projects/{p['id']}"
+        if p["folder"] == IDEAS_PATH.name or to in taken:
+            continue
+        taken.add(to)
+        out.append({**_resolve_link(p["name"], to), "auto": True})
+    return out
+
+
+def resolved_links(item: dict[str, Any]) -> list[dict[str, Any]]:
+    """Links shown under a focus statement: ``links`` (or the legacy ``link``),
+    then the projects of ``links_auto_group``."""
+    out: list[dict[str, Any]] = []
+    links = item.get("links")
+    if isinstance(links, list):
+        for raw in links:
+            if not isinstance(raw, dict):
+                continue
+            to = str(raw.get("to") or "").strip()
+            if to:
+                out.append(_resolve_link(str(raw.get("label") or "").strip(), to))
+    elif item.get("link"):
+        out.append(_resolve_link(str(item.get("link_label") or "").strip(), str(item["link"]).strip()))
+    group = str(item.get("links_auto_group") or "").strip()
+    if group:
+        out.extend(_auto_group_links(group, {l["to"] for l in out}))
+    return out
+
+
 def load() -> dict[str, Any]:
-    """The file plus derived fields (never stored): ``open_path`` per item, ``files``."""
+    """The file plus derived fields (never stored): ``open_path`` and
+    ``resolved_links`` per item, ``files``."""
     doc = _read_doc(_path())
     items = []
     for raw in doc["focus"]:
@@ -88,13 +139,40 @@ def load() -> dict[str, Any]:
             continue
         item = dict(raw)
         item["open_path"] = _vault_rel(str(item.get("link") or ""))
+        item["resolved_links"] = resolved_links(item)
         items.append(item)
-    return {"updated": doc.get("updated"), "focus": items, "files": link_files(), "max_items": MAX_ITEMS}
+    return {
+        "updated": doc.get("updated"),
+        "focus": items,
+        "files": link_files(),
+        "groups": list(PROJECT_GROUPS),
+        "max_items": MAX_ITEMS,
+    }
 
 
 def _slug(text: str) -> str:
     s = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
     return s or "focus"
+
+
+def _clean_links(raw: Any) -> list[dict[str, Any]]:
+    """``links`` from the editor: rows without a target are dropped; a target is a
+    route (``/...``) or a plain file name in the life-plan folder."""
+    if not isinstance(raw, list):
+        raise FocusError("links must be a list")
+    out = []
+    for row in raw:
+        if not isinstance(row, dict):
+            continue
+        to = str(row.get("to") or "").strip()
+        label = str(row.get("label") or "").strip()
+        if not to:
+            continue
+        if not to.startswith("/") and ("/" in to or "\\" in to or ".." in to):
+            raise FocusError("a link target is a dashboard route (/...) or a file name in the life-plan folder")
+        keep = {k: v for k, v in row.items() if k not in ("label", "to")}
+        out.append({**keep, "label": label, "to": to})
+    return out
 
 
 def _clean_items(items: list[dict[str, Any]], old: list[Any]) -> list[dict[str, Any]]:
@@ -125,6 +203,20 @@ def _clean_items(items: list[dict[str, Any]], old: list[Any]) -> list[dict[str, 
             "link_label": str(raw.get("link_label") or "").strip(),
             "link": link,
         })
+        # links / links_auto_group: absent = keep the stored value; null/"" = remove.
+        if "links" in raw:
+            if raw["links"] is None:
+                item.pop("links", None)
+            else:
+                item["links"] = _clean_links(raw["links"])
+        if "links_auto_group" in raw:
+            group = str(raw["links_auto_group"] or "").strip()
+            if group:
+                item["links_auto_group"] = group
+            else:
+                item.pop("links_auto_group", None)
+        for derived in ("open_path", "resolved_links"):
+            item.pop(derived, None)
         out.append(item)
     return out
 

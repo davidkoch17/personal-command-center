@@ -11,6 +11,7 @@ import {
   Search,
   Cog,
   ChevronDown,
+  Lightbulb,
   type LucideIcon,
 } from "lucide-react"
 import { openSearch } from "@/lib/search-bus"
@@ -76,6 +77,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: "planning",
     links: [
       { to: "/projects", label: "projects", icon: FolderKanban },
+      { to: "/ideas", label: "ideas", icon: Lightbulb },
       { to: "/todos", label: "to-dos", icon: ListTodo },
     ],
   },

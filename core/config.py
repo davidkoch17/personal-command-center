@@ -65,6 +65,9 @@ PROJECT_GROUP_OTHER = "Other"
 
 # Ideas hub (/ideas): one folder per idea with a MASTER.md.
 IDEAS_PATH = PROJECTS_PATH / "8 - Ideas"
+# Group blocks on /ideas (MASTER.md frontmatter `group`), in display order.
+IDEA_GROUPS: tuple[str, ...] = ("Content & Media", "Services", "Products & Brands", "Real Assets & Operations")
+IDEA_GROUP_OTHER = "Other"
 
 # Due-date push reminders via ntfy (modules/todos/reminders.py). The topic name
 # is the only secret — anyone who knows it can read the pushes. Empty = off.

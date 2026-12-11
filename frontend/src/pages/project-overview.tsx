@@ -17,6 +17,7 @@ import { RoadmapSwimlane } from "@/components/projects/roadmap-swimlane"
 import { BusinessPlanPanel } from "@/components/projects/business-plan-panel"
 import { BusinessPlanV2 } from "@/components/projects/business-plan/business-plan-v2"
 import { RoadmapError, RoadmapPanel } from "@/components/projects/roadmap-panel"
+import { IdeasHub } from "@/components/ideas/ideas-hub"
 import {
   ddmm,
   obsidianUrl,
@@ -174,6 +175,13 @@ function OverviewBody({ id, ov }: { id: string; ov: Overview }) {
           )}
         </Panel>
       </div>
+
+      {/* 2a. Ideas hub: only on the ideas project (8 - Ideas) */}
+      {ov.is_ideas && (
+        <Panel title="ideas" statusDotColor="accent">
+          <IdeasHub compact />
+        </Panel>
+      )}
 
       {/* 2b. Knowledge hub: only when the project has a "3 - Knowledge" folder */}
       {knowledge?.exists && (

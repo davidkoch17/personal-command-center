@@ -17,6 +17,11 @@ interface KnowledgeCtx {
 
 const Ctx = createContext<KnowledgeCtx | null>(null)
 
+/** The knowledge context, or null outside `<KnowledgeProvider>` (e.g. the ideas hub). */
+export function useOptionalKnowledge(): KnowledgeCtx | null {
+  return useContext(Ctx)
+}
+
 export function useKnowledge(): KnowledgeCtx {
   const c = useContext(Ctx)
   if (!c) throw new Error("useKnowledge outside <KnowledgeProvider>")

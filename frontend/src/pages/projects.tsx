@@ -22,11 +22,25 @@ const FILTERS: Record<Filter, { label: string; test: (c: ProjectOverviewCard) =>
 const byOpenTodos = (a: ProjectOverviewCard, b: ProjectOverviewCard) =>
   (b.todo_open ?? 0) - (a.todo_open ?? 0) || byOrder(a, b)
 
+/** Cards in group blocks, ordered by `group_index` (PROJECT_GROUPS in core/config.py, "Other" last). */
+function groupBlocks(cards: ProjectOverviewCard[]): { group: string; cards: ProjectOverviewCard[] }[] {
+  const blocks = new Map<number, { group: string; cards: ProjectOverviewCard[] }>()
+  for (const c of cards) {
+    const i = c.group_index ?? Number.MAX_SAFE_INTEGER
+    const b = blocks.get(i) ?? { group: c.group ?? "Other", cards: [] }
+    b.cards.push(c)
+    blocks.set(i, b)
+  }
+  return [...blocks.entries()].sort(([a], [b]) => a - b).map(([, b]) => b)
+}
+
 /**
- * Projects — one card per project folder (`_overview.md`), in status sections
- * (Active, Waiting, Paused, Done). Cards can be dragged to reorder or into
- * another section; the status pill is a dropdown. The four tiles filter the
- * grid (one at a time, kept in `?filter=`).
+ * Projects — one card per project folder (`_overview.md`), in group blocks
+ * (Career, Capital · Investments, Capital · Business, Life, Other). Inside a
+ * block: Active, Waiting, Paused by `order` (status shown as the card's pill),
+ * Done collapsed at the bottom. Drag and drop reorders inside a block only;
+ * the status pill is a dropdown. The four tiles filter across all blocks
+ * (one at a time, kept in `?filter=`).
  */
 export function Projects() {
   const { data, isLoading, isError } = useProjectOverviews()
@@ -137,7 +151,22 @@ export function Projects() {
           <EmptyState message="no project matches this filter" />
         </Panel>
       ) : (
-        <ProjectBoard cards={shown} sort={filter === "open" ? byOpenTodos : byOrder} draggable={!filter} />
+        <div className="space-y-8">
+          {groupBlocks(shown).map((b) => (
+            <section key={b.group} aria-label={`${b.group}, ${b.cards.length} projects`} className="space-y-3">
+              <h2 className="flex items-baseline gap-2 border-b border-border pb-1.5 text-[11px] font-medium uppercase tracking-widest text-text-label">
+                {b.group}
+                <span className="font-mono normal-case tracking-normal text-text-label/80">· {b.cards.length}</span>
+              </h2>
+              <ProjectBoard
+                cards={b.cards}
+                sort={filter === "open" ? byOpenTodos : byOrder}
+                draggable={!filter}
+                statusHeaders={false}
+              />
+            </section>
+          ))}
+        </div>
       )}
 
       {filter === "open" && (

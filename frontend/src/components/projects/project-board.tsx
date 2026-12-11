@@ -52,6 +52,10 @@ interface ProjectBoardProps {
   sort?: (a: ProjectOverviewCard, b: ProjectOverviewCard) => number
   /** Drag and drop on/off (off while a tile filter is active). */
   draggable: boolean
+  /** Status headings (default). Off inside a group block: Active / Waiting / Paused
+   *  follow each other without a heading (the pill shows the status); Done stays a
+   *  collapsed section at the bottom. */
+  statusHeaders?: boolean
 }
 
 /**
@@ -60,7 +64,7 @@ interface ProjectBoardProps {
  * another section → that `status` too. Mouse, touch (via the grip) and
  * keyboard (focus the grip, Space, arrows, Space).
  */
-export function ProjectBoard({ cards, sort = byOrder, draggable }: ProjectBoardProps) {
+export function ProjectBoard({ cards, sort = byOrder, draggable, statusHeaders = true }: ProjectBoardProps) {
   const reorder = useReorderProjects()
   const setStatus = useSetProjectStatus()
   const [doneOpen, setDoneOpen] = useState(false)
@@ -152,7 +156,7 @@ export function ProjectBoard({ cards, sort = byOrder, draggable }: ProjectBoardP
         },
       }}
     >
-      <div className="space-y-6">
+      <div className={statusHeaders ? "space-y-6" : "space-y-4"}>
         {OVERVIEW_STATUSES.map((status) => {
           const ids = current[status]
           const dragging = !!activeId
@@ -164,10 +168,16 @@ export function ProjectBoard({ cards, sort = byOrder, draggable }: ProjectBoardP
               status={status}
               count={ids.length}
               collapsed={collapsed}
+              heading={statusHeaders || status === "done"}
               onToggle={status === "done" ? () => setDoneOpen((o) => !o) : undefined}
             >
               <SortableContext id={status} items={collapsed ? [] : ids} strategy={rectSortingStrategy}>
-                <DropArea id={status} empty={ids.length === 0 || collapsed} dragging={dragging}>
+                <DropArea
+                  id={status}
+                  empty={ids.length === 0 || collapsed}
+                  dragging={dragging}
+                  hint={statusHeaders ? undefined : LABEL[status]}
+                >
                   {!collapsed &&
                     ids.map((cid) => {
                       const c = byId.get(cid)
@@ -206,15 +216,20 @@ function Section({
   status,
   count,
   collapsed,
+  heading = true,
   onToggle,
   children,
 }: {
   status: OverviewStatus
   count: number
   collapsed: boolean
+  heading?: boolean
   onToggle?: () => void
   children: React.ReactNode
 }) {
+  if (!heading) {
+    return <section aria-label={`${LABEL[status]}, ${count} projects`}>{children}</section>
+  }
   const title = (
     <span className="flex items-center gap-2">
       <StatusDot color={DOT[status]} />
@@ -247,11 +262,14 @@ function DropArea({
   id,
   empty,
   dragging,
+  hint,
   children,
 }: {
   id: OverviewStatus
   empty: boolean
   dragging: boolean
+  /** Status name in the empty drop zone (when there is no heading above it). */
+  hint?: string
   children: React.ReactNode
 }) {
   // Only empty sections are drop targets of their own; otherwise the cards are.
@@ -268,7 +286,7 @@ function DropArea({
           isOver && "border-accent bg-accent-soft/40",
         )}
       >
-        {dragging && <span className="text-xs text-text-label">drop here</span>}
+        {dragging && <span className="text-xs text-text-label">drop here{hint ? ` · ${hint.toLowerCase()}` : ""}</span>}
       </div>
     )
   }

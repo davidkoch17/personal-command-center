@@ -96,10 +96,11 @@ Folder layout after the Oct-2026 restructure: `0 - Inbox`, `1 - Projects` (numbe
 | `…/2 - Investing/1 - Notes/{Watchlist, Hypothesis_Tracker, Investment_Philosophy, Anti_Portfolio}.md` | Investing notes; Watchlist.md is the watchlist source of truth | R/W |
 | `…/2 - Investing/2 - Market Briefs/`, `3 - Stock Reports/<TICKER>/` | AI outputs (briefs; `.docx` + `.json` research reports) | W |
 | `1 - Projects/5 - Personal Admin/5 - Routines/todos.json` | **Personal-admin to-dos (single source of truth)** — also edited by claude.ai | R/W (atomic) |
-| `1 - Projects/4 - Career/1 - Career Plan/2 - Life Plan/focus.json` | Focus statements (max 3) on top of `/today`, linked to the life-plan pages | R/W (atomic, `focus.backup.json`) |
+| `1 - Projects/4 - Career/1 - Career Plan/2 - Life Plan/focus.json` | Focus statements (max 3) on top of `/today`; each with `links[] {label, to}` (route or life-plan file) and optional `links_auto_group` (adds that group's projects) | R/W (atomic, `focus.backup.json`) |
 | `…/5 - Routines/1 - Background Runs/` | AI run logs, status, bootstrap scripts | W |
 | `…/5 - Routines/2 - Briefings/`, `3 - Daily Todos/`, `4 - Week Planner/`, `5 - Weekly Reviews/` | Generated briefings / daily priorities / week plans | R/W |
-| `1 - Projects/8 - Ideas/<idea>/` | Idea-validator stage outputs | W |
+| `1 - Projects/8 - Ideas/<Nr> - <Name>/MASTER.md` | Ideas hub: one folder per idea, MASTER.md with frontmatter (`status` validating/inbox/paused/go/closed — old exploring/parked/killed read as aliases, `group`, `one_liner`, `next_step`, …), dated sections, ```chart blocks → `Data/*.chart.json`. Code `modules/projects/ideas_hub.py`; the dashboard creates new folders, sets `status`/`updated` (+ a dated reason line under `## Decision`, backup in the idea's `!old/`) and creates a project folder for Go ideas (from `99 - System/Templates/Project/`). Pipeline note from `8 - Ideas/99 - System/_overview.md`. Legacy validator stage files live in the same folders | R/W (status, create) |
+| `1 - Projects/<N> - <Name>/99 - System/_overview.md` frontmatter `group` | Project group on `/projects` (`PROJECT_GROUPS` in `core/config.py`: Career, Capital · Investments, Capital · Business, Life; else Other) | R |
 | `1 - Projects/4 - Career/…` | Evercore onboarding/technicals trackers; Personal Brand video folders | R/W |
 | `0 - Inbox/News_Captures`, `Voice_Notes`, `Finance_Imports` | iPhone capture drop folders | R — **currently do not exist** |
 
@@ -231,7 +232,7 @@ Env vars present but read by no code: `TRADINGVIEW_API_KEY`, `WHOOP_*`, `YOUTUBE
 | Weekly briefing | lifespan loop, Sunday 18:00 | `2 - Briefings/YYYY-MM-DD_briefing.md` — **last success 2026-10-11** [verified] |
 | Market Researcher | Windows Task Scheduler Sun 18:00, skill run, voice | weekly market brief + rewrites Hypothesis_Tracker — **wrong paths, task failing** [verified] |
 | Research engine (9 skills: stock analysis, earnings, sector deep-dive, peers, valuation, macro, short thesis, insider scan, 13F) | Portfolio Hub → Research tab | `.docx` + `.json` per ticker in `3 - Stock Reports/` |
-| Idea validator (12 stages) | Ideas page / idea workspace | `8 - Ideas/<idea>/` stage files, xlsx/docx/pptx |
+| Idea validator (12 stages, legacy, backend only — no longer in the UI) | `/api/ideas/{name}/run-*` | `8 - Ideas/<idea>/` stage files, xlsx/docx/pptx |
 | Venture agents | project workspace | per-venture outputs |
 | Equity / watchlist / brand / career / portfolio / money skills (~35) | skill buttons in workspaces | run logs; some write vault files |
 | Daily priorities | `/api/daily/today/generate` | `3 - Daily Todos/` — **no live UI caller** |
@@ -258,14 +259,15 @@ Env vars present but read by no code: `TRADINGVIEW_API_KEY`, `WHOOP_*`, `YOUTUBE
 
 | Sidebar group | Route | Page |
 |---|---|---|
-| overview | `/today` (default `/`) | Focus header (`focus.json`, editable inline), greeting, net worth / open to-dos / cash-flow-review tiles, due-soon + in-progress to-dos |
+| overview | `/today` (default `/`) | Focus header (`focus.json`, editable inline; quiet row of links per focus), greeting, net worth / open to-dos / cash-flow-review tiles, due-soon + in-progress to-dos |
 | finance | `/networth` | Donut by asset class, trend (1M–ALL), milestone, accounts hierarchy |
 | finance | `/portfolio` | **Portfolio Hub**, 7 tabs: portfolio (KPIs, indexed performance, allocation vs target, deployment plans, decision alerts), holdings (positions, log/edit transactions, bucket reassignment), watchlist, captures, research, single stock, benchmarks |
 | finance | `/cashflow` | 6 tabs: overview, spending, transactions, reserve & allocation, budget, forecast |
-| planning | `/projects` | Project pillar cards, idea-pipeline summary, weekly briefing, new-project dialog |
+| planning | `/projects` | Project cards in group blocks (Career, Capital · Investments, Capital · Business, Life, Other); inside a block by status then `order`, Done collapsed; drag and drop within a block; four filter tiles across groups |
+| planning | `/ideas` | ideas hub: status filter tiles, "Now working on" cards, pipeline note, rows in group blocks with a status dropdown — reason dialog for Paused/Go/Closed, Go → create project; expand renders MASTER.md with the deep-note renderer + file cards; "+ new idea" with group; sidebar entry "ideas" under planning since 2026-12-11; also embedded `compact` on the Ideas project page `/projects/8` as panel "ideas" below "next action" — shown when the overview API returns `is_ideas: true`, i.e. the project folder is `IDEAS_PATH`; there the tile filter uses `?ideasFilter=` and the pipeline note is hidden; component `frontend/src/components/ideas/ideas-hub.tsx` |
 | planning | `/todos` | To-do tracker grouped by priority, filters, edit dialog; expand all / collapse all (per page, localStorage); expanded cards show subtasks first, notes collapsed |
 | system (collapsible) | `/background-runs`, search (⌘K), `/settings` | Run logs + skill catalogue; vault search; settings & diagnostics |
-| off-sidebar | `/ideas`, `/brand`, `/decision-journal`, `/debug-jarvis` | reachable by link/URL |
+| off-sidebar | `/brand`, `/decision-journal`, `/debug-jarvis` | reachable by link/URL |
 | standalone (new tab) | `/workspace/portfolio` (13 tabs, the deepest finance UI), `/workspace/project/:id`, `/workspace/idea/:name`, `/workspace/brand/:id`, `/workspace/money` (legacy), `/workspace/watchlist/:ticker`, `/chat` | |
 | legacy redirects | `/watchlist`, `/money`, `/inbox` → Portfolio Hub tabs | |
 
@@ -535,9 +537,17 @@ GET     /api/home/manual-tasks
 GET     /api/home/tasks-summary
 ```
 
-### `/api/ideas` (9)
+### `/api/ideas` (12)
 
 ```
+GET     /api/ideas/overview
+GET     /api/ideas/hub
+POST    /api/ideas/hub
+GET     /api/ideas/hub/{folder}
+PATCH   /api/ideas/hub/{folder}/status
+POST    /api/ideas/hub/{folder}/promote
+GET     /api/ideas/hub/{folder}/data?path=
+GET     /api/ideas/hub/{folder}/visual?path=
 GET     /api/ideas
 GET     /api/ideas/killed
 POST    /api/ideas

@@ -37,7 +37,7 @@ from typing import Any, Callable
 
 import yaml
 
-from core.config import PROJECTS_PATH, VAULT_PATH
+from core.config import IDEAS_PATH, PROJECT_GROUP_OTHER, PROJECT_GROUPS, PROJECTS_PATH, VAULT_PATH
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +69,8 @@ STATUSES = tuple(STATUS_ORDER)
 # Patched in tests to point at a temporary projects folder.
 PROJECTS_ROOT: Path = PROJECTS_PATH
 VAULT_ROOT: Path = VAULT_PATH
+# The ideas folder: its project page also shows the ideas hub (``is_ideas``).
+IDEAS_ROOT: Path = IDEAS_PATH
 
 _FOLDER_RE = re.compile(r"^(\d+)\s+-\s+(.+)$")
 _CHECK_RE = re.compile(r"^(\s*[-*]\s+\[)([ xX])(\]\s?)(.*)$")
@@ -141,15 +143,60 @@ def _split_frontmatter(text: str) -> tuple[dict[str, Any], list[str], int]:
     if lines and lines[0].strip() == "---":
         for i in range(1, len(lines)):
             if lines[i].strip() == "---":
-                try:
-                    meta = yaml.safe_load("\n".join(lines[1:i])) or {}
-                except yaml.YAMLError:
-                    logger.warning("unparseable frontmatter in overview; ignoring it")
-                    meta = {}
-                if not isinstance(meta, dict):
-                    meta = {}
-                return meta, lines[i + 1:], i + 1
+                return load_frontmatter(lines[1:i]), lines[i + 1:], i + 1
     return {}, lines, 0
+
+
+_FLAT_KEY_RE = re.compile(r"^([A-Za-z_][\w-]*):\s?(.*)$")
+
+
+def load_frontmatter(lines: list[str]) -> dict[str, Any]:
+    """YAML frontmatter as a dict. Invalid YAML (typically an unquoted ``: `` inside
+    a value such as ``next_action: a · next: b``) falls back to flat ``key: value``
+    lines, so one bad value never hides ``status`` / ``group`` / ``order``."""
+    try:
+        meta = yaml.safe_load("\n".join(lines)) or {}
+        return meta if isinstance(meta, dict) else {}
+    except yaml.YAMLError:
+        pass
+    logger.warning("invalid YAML frontmatter; reading it line by line")
+    meta: dict[str, Any] = {}
+    for line in lines:
+        m = _FLAT_KEY_RE.match(line)
+        if not m:
+            continue
+        value = m.group(2).strip()
+        try:
+            parsed = yaml.safe_load(value) if value else None
+        except yaml.YAMLError:
+            parsed = value
+        meta[m.group(1)] = value if isinstance(parsed, (dict, list)) else parsed
+    return meta
+
+
+def _group_key(text: str) -> str:
+    """Comparison key of a group name: lowercase letters/digits only
+    (``Capital · Business`` == ``capital - business``)."""
+    return re.sub(r"[^a-z0-9]+", "", text.lower())
+
+
+def normalize_group(value: Any) -> str | None:
+    """The canonical name from ``PROJECT_GROUPS`` for a frontmatter ``group``;
+    ``None`` when missing or unknown (the dashboard shows those under "Other")."""
+    if value is None:
+        return None
+    key = _group_key(str(value))
+    if not key:
+        return None
+    for name in PROJECT_GROUPS:
+        if _group_key(name) == key:
+            return name
+    return None
+
+
+def group_index(group: str | None) -> int:
+    """Position of a group block on /projects (unknown/missing = after all groups)."""
+    return PROJECT_GROUPS.index(group) if group in PROJECT_GROUPS else len(PROJECT_GROUPS)
 
 
 def _section_key(heading: str) -> str | None:
@@ -389,6 +436,8 @@ def parse_overview(text: str, folder: Path | None = None, today: date | None = N
         "cash_as_of": _iso(meta.get("cash_as_of")),
         "cash_source": _str_or_none(meta.get("cash_source")),
         "order": _int_or_none(meta.get("order")),
+        "group_raw": _str_or_none(meta.get("group")),
+        "group": normalize_group(meta.get("group")),
         "intro": _parse_intro(body),
         "sections_present": sorted(secs.keys()),
         "status_section": _parse_status(secs.get("status")),
@@ -588,6 +637,14 @@ def recent_files(project_id: str, limit: int = 15) -> list[dict[str, Any]]:
 # --------------------------------------------------------------------------- #
 # Reading
 # --------------------------------------------------------------------------- #
+def _same_path(a: Path, b: Path) -> bool:
+    """True when both paths point at the same folder (case-insensitive on Windows)."""
+    try:
+        return os.path.normcase(str(a.resolve())) == os.path.normcase(str(b.resolve()))
+    except OSError:
+        return False
+
+
 def read_overview(project_id: str, today: date | None = None) -> dict[str, Any]:
     """Full parsed overview for one project. Missing file -> empty sections."""
     folder = project_dir(project_id)
@@ -601,6 +658,7 @@ def read_overview(project_id: str, today: date | None = None) -> dict[str, Any]:
         "exists": path.exists(),
         "overview_path": str(path),
         "overview_vault_path": _vault_rel(path),
+        "is_ideas": _same_path(folder, IDEAS_ROOT),
     })
     roadmap, roadmap_err = _read_json(system_file(folder, ROADMAP_NAME))
     if roadmap_err is None:
@@ -668,6 +726,8 @@ def _card(project_id: str, today: date) -> dict[str, Any]:
         "updated": ov["updated"],
         "review_by": ov["review_by"],
         "order": ov["order"],
+        "group": ov["group"] or PROJECT_GROUP_OTHER,
+        "group_index": group_index(ov["group"]),
         "open_count": len(unchecked) - waiting,
         "waiting_count": waiting,
         "last_activity": last,
@@ -697,6 +757,41 @@ def list_projects(today: date | None = None) -> list[dict[str, Any]]:
         except Exception:  # one broken project must not take down the grid
             logger.warning("could not build project card for %s", pid, exc_info=True)
     return sorted(cards, key=_sort_key)
+
+
+def projects_in_group(group: str) -> list[dict[str, Any]]:
+    """``[{id, folder, name}]`` of every project whose ``_overview.md`` has this
+    ``group`` (frontmatter only; cheap), in folder-number order."""
+    want = normalize_group(group)
+    if want is None:
+        return []
+    out: list[dict[str, Any]] = []
+    for pid, folder in _project_dirs():
+        meta, _, _ = _split_frontmatter(_read_text(system_file(folder, OVERVIEW_NAME)))
+        if normalize_group(meta.get("group")) != want:
+            continue
+        m = _FOLDER_RE.match(folder.name)
+        name = _str_or_none(meta.get("project")) or (m.group(2) if m else folder.name)
+        out.append({"id": pid, "folder": folder.name, "name": name})
+    return out
+
+
+def group_blocks(cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Cards in /projects blocks: ``PROJECT_GROUPS`` order, then "Other"; inside a
+    block by status, then ``order``, then folder number. Empty blocks are left out."""
+    blocks: list[dict[str, Any]] = []
+    names = [*PROJECT_GROUPS, PROJECT_GROUP_OTHER]
+    for i, name in enumerate(names):
+        members = [c for c in cards if c.get("group_index", len(PROJECT_GROUPS)) == i]
+        if not members:
+            continue
+        members.sort(key=lambda c: (
+            STATUS_ORDER.get(c.get("status") or "", 1),
+            c["order"] if c.get("order") is not None else 10**9,
+            int(c["id"]) if str(c["id"]).isdigit() else 999,
+        ))
+        blocks.append({"group": name, "cards": members})
+    return blocks
 
 
 # --------------------------------------------------------------------------- #

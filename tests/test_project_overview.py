@@ -449,3 +449,58 @@ def test_bp_model_tables(project: Path) -> None:
 
     (target / "bp_model_tables.json").write_text('{"sheets": 3}', encoding="utf-8")
     assert client.get("/api/projects/9/bp-tables").status_code == 422
+
+
+# --- project groups ----------------------------------------------------------
+def _add_project(root: Path, folder: str, front: str) -> None:
+    d = root / folder / "99 - System"
+    d.mkdir(parents=True)
+    (d / "_overview.md").write_text(f"---\n{front}\n---\n# x\n", encoding="utf-8")
+
+
+def test_group_parsing_and_normalising() -> None:
+    assert ov.parse_overview("---\ngroup: Capital · Business\n---\n")["group"] == "Capital · Business"
+    assert ov.parse_overview("---\ngroup: capital - investments\n---\n")["group"] == "Capital · Investments"
+    assert ov.parse_overview("---\ngroup: Hobby\n---\n")["group"] is None
+    assert ov.parse_overview("---\nstatus: active\n---\n")["group"] is None
+
+
+def test_invalid_yaml_frontmatter_falls_back_to_flat_keys() -> None:
+    text = "---\nstatus: active\ngroup: Career\nnext_action: a · next: b\norder: 40\n---\n"
+    data = ov.parse_overview(text)
+    assert data["status"] == "active"
+    assert data["group"] == "Career"
+    assert data["order"] == 40
+    assert data["next_action"] == "a · next: b"
+
+
+def test_group_blocks_order(project: Path) -> None:
+    root = project.parent
+    _add_project(root, "1 - Alpha", "status: paused\ngroup: Life\norder: 10")
+    _add_project(root, "2 - Beta", "status: active\ngroup: Career\norder: 20")
+    _add_project(root, "3 - Gamma", "status: active\ngroup: Career\norder: 10")
+    _add_project(root, "4 - Delta", "status: done\ngroup: Career\norder: 5")
+    _add_project(root, "5 - Eps", "status: active\ngroup: Capital · Business")
+    cards = ov.list_projects(TODAY)
+    by_id = {c["id"]: c for c in cards}
+    assert by_id["2"]["group"] == "Career" and by_id["2"]["group_index"] == 0
+    assert by_id["9"]["group"] == "Other" and by_id["9"]["group_index"] == 4
+    blocks = ov.group_blocks(cards)
+    assert [b["group"] for b in blocks] == ["Career", "Capital · Business", "Life", "Other"]
+    assert [c["id"] for c in blocks[0]["cards"]] == ["3", "2", "4"]  # status, then order
+
+
+def test_projects_in_group(project: Path) -> None:
+    root = project.parent
+    _add_project(root, "3 - Gamma", "project: Gamma GmbH\ngroup: Capital · Business")
+    _add_project(root, "5 - Eps", "group: Capital · Business")
+    _add_project(root, "6 - Zeta", "group: Life")
+    got = ov.projects_in_group("capital · business")
+    assert [(p["id"], p["name"]) for p in got] == [("3", "Gamma GmbH"), ("5", "Eps")]
+    assert ov.projects_in_group("nope") == []
+
+
+def test_is_ideas_flag(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert ov.read_overview("9", today=TODAY)["is_ideas"] is False
+    monkeypatch.setattr(ov, "IDEAS_ROOT", project)
+    assert ov.read_overview("9", today=TODAY)["is_ideas"] is True

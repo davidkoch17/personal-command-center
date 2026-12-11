@@ -15,9 +15,8 @@ import {
   YAxis,
 } from "recharts"
 import { AXIS_PROPS, CHART_COLORS } from "@/components/charts/theme"
-import { useKnowledgeData } from "@/hooks/useProjectKnowledge"
 import type { KnowledgeChartSpec } from "@/lib/types"
-import { useKnowledge } from "../knowledge-context"
+import { useDeepData } from "./md-source"
 
 const ACCENT = "rgb(var(--color-accent))"
 /** First series = accent; the rest are muted tints so the main series reads first. */
@@ -43,8 +42,7 @@ function withUnit(v: number | null | undefined, unit?: string): string {
 
 /** A ```chart block: loads `Data/<name>.chart.json` and draws it with recharts. */
 export function ChartBlock({ path, compact = false }: { path: string; compact?: boolean }) {
-  const { data: k } = useKnowledge()
-  const q = useKnowledgeData<KnowledgeChartSpec>(k.project_id, path)
+  const q = useDeepData<KnowledgeChartSpec>(path)
   if (q.isLoading) return <div className="h-40 animate-pulse rounded-sm bg-bg" aria-label="loading chart" />
   if (q.isError || !q.data) return <ChartProblem path={path} why={errorText(q.error)} />
   const problem = specProblem(q.data)

@@ -3,10 +3,11 @@ import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markd
 import remarkGfm from "remark-gfm"
 import { knowledgeVisualUrl } from "@/hooks/useProjectKnowledge"
 import { cn } from "@/lib/utils"
-import { TopicLink, useKnowledge } from "../knowledge-context"
+import { TopicLink, useOptionalKnowledge } from "../knowledge-context"
 import { ZoomImage } from "../zoom-image"
 import { ChartBlock } from "./chart-block"
 import { ScenarioBlock } from "./scenario-block"
+import { useMdSource } from "./md-source"
 
 /**
  * Markdown renderer for knowledge notes (v2 deep notes): GitHub-flavoured
@@ -103,8 +104,10 @@ function Cell({ children }: { children: ReactNode }) {
 }
 
 function WikiLink({ target, children }: { target: string; children: ReactNode }) {
-  const { resolve } = useKnowledge()
-  const ref = resolve(target)
+  const k = useOptionalKnowledge()
+  const src = useMdSource()
+  if (!k && src?.renderWikilink) return <>{src.renderWikilink(target, children)}</>
+  const ref = k?.resolve(target) ?? null
   if (!ref) {
     return (
       <span className="text-text-secondary" title="not in the knowledge base">
@@ -116,9 +119,15 @@ function WikiLink({ target, children }: { target: string; children: ReactNode })
 }
 
 function KnowledgeImage({ src, alt }: { src?: string; alt?: string }) {
-  const { data } = useKnowledge()
+  const k = useOptionalKnowledge()
+  const source = useMdSource()
   if (!src) return null
-  const url = /^(https?:|data:)/i.test(src) ? src : knowledgeVisualUrl(data.project_id, src.replace(/^\.\//, ""))
+  const rel = src.replace(/^\.\//, "")
+  const url = /^(https?:|data:)/i.test(src)
+    ? src
+    : source
+      ? source.visualUrl(rel)
+      : knowledgeVisualUrl(k?.data.project_id ?? "", rel)
   return (
     <span className="my-2 block">
       <ZoomImage src={url} alt={alt || src} />

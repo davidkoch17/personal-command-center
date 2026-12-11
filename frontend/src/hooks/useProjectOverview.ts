@@ -43,6 +43,10 @@ export interface ProjectOverviewCard {
   time_month_h?: number
   /** Sort position inside its status section (frontmatter `order`, steps of 10). */
   order: number | null
+  /** Block on /projects (frontmatter `group`; "Other" when missing/unknown). */
+  group?: string
+  /** Position of that block (`PROJECT_GROUPS` order; "Other" last). */
+  group_index?: number
   /** Newest `_handover.md` entry (null when there is none). */
   handover_latest: { date: string | null; key: string; heading: string } | null
 }
@@ -115,6 +119,8 @@ export interface ProjectOverview {
   titles: Record<string, string>
   overview_path: string
   overview_vault_path: string | null
+  /** True for the ideas folder (8 - Ideas): the project page also shows the ideas hub. */
+  is_ideas?: boolean
   recent_files: RecentFile[]
 }
 

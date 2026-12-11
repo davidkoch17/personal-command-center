@@ -1,10 +1,9 @@
 import { useState } from "react"
 import { ddmm } from "@/hooks/useProjectOverview"
-import { useKnowledgeData } from "@/hooks/useProjectKnowledge"
 import { openInOs } from "@/lib/open-in-os"
 import type { KnowledgeScenarioSpec } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { useKnowledge } from "../knowledge-context"
+import { useDeepData } from "./md-source"
 import { ChartBlock, errorText } from "./chart-block"
 import { HeatGrid } from "./heat-grid"
 
@@ -15,8 +14,7 @@ import { HeatGrid } from "./heat-grid"
  * nothing is recalculated in the browser.
  */
 export function ScenarioBlock({ path }: { path: string }) {
-  const { data: k } = useKnowledge()
-  const q = useKnowledgeData<KnowledgeScenarioSpec>(k.project_id, path)
+  const q = useDeepData<KnowledgeScenarioSpec>(path)
   const [picked, setPicked] = useState<string | null>(null)
   if (q.isLoading) return <div className="h-48 animate-pulse rounded-sm bg-bg" aria-label="loading scenario" />
   const spec = q.data

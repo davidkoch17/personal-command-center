@@ -11,6 +11,12 @@ from modules.focus import store
 router = APIRouter()
 
 
+class FocusLink(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    label: str = ""
+    to: str = ""
+
+
 class FocusItem(BaseModel):
     model_config = ConfigDict(extra="ignore")
     id: Optional[str] = None
@@ -18,6 +24,9 @@ class FocusItem(BaseModel):
     statement: str = ""
     link_label: str = ""
     link: str = ""
+    # Absent = keep what is stored; null / "" = remove.
+    links: Optional[list[FocusLink]] = None
+    links_auto_group: Optional[str] = None
 
 
 class FocusIn(BaseModel):
@@ -34,6 +43,6 @@ def get_focus() -> dict:
 def put_focus(body: FocusIn) -> dict:
     """Save the whole list (max 3 items)."""
     try:
-        return store.save([i.model_dump() for i in body.focus])
+        return store.save([i.model_dump(exclude_unset=True) for i in body.focus])
     except store.FocusError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
